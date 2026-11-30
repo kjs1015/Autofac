@@ -41,7 +41,20 @@
 }
 ```
 
-건물 상태 객체의 키: `it`(실은 물건) `f`(들어온 방향) `p`(진행도) `inv`(재료) `out`(출력 대기/상자 내용) `fu`(석탄) `bu`(남은 연소) `rec`(조립기 레시피 id) `fi`(선별기 물건) `rr`(분배 순번) `cur`(만드는 중인 레시피 `{in, out, t, p}` 통째로).
+건물 상태 객체의 키: `it`(실은 물건) `f`(들어온 방향) `p`(진행도) `inv`(재료) `out`(출력 대기/상자·역 내용) `fu`(석탄) `bu`(남은 연소) `rec`(조립기 레시피 id) `fi`(선별기 물건) `rr`(분배 순번) `cur`(만드는 중인 레시피 `{in, out, t, p}` 통째로) `lv`(업그레이드 레벨, 없으면 1) `mode`(화물역 `load`/`unload`) `cart`(화차 `{s, dir, items, wait}`).
+
+`extra` 아래 항목(모두 선택, 없으면 기본값으로 시작):
+
+| 키 | 내용 |
+| --- | --- |
+| `clock` | 게임 속 시각(초). 하루 720초 |
+| `wx` | 날씨 `{k, until, next}` |
+| `stats` | 누적 통계 (`built`, `mined`, `contracts`, `weekly`, `ruins`, `upgrades`, `trips`, `overload`, `nightGoal`) |
+| `ach` | 달성한 업적 `{id: 달성 시각}` |
+| `bestGrade` | 지금까지 가장 높은 공장 등급 번호 |
+| `contracts` | 의뢰 `{slots: [...3], weekly}` |
+| `ruins` | 유적 `[{x, y, k, t, done}]` (처음 불러올 때 시드로 한 번 만들어 저장) |
+| `floor` | 바닥 칠 (RLE, 0 없음 · 1 벽돌 · 2 철판 · 3 콘크리트) |
 
 ## 바꿀 때 지킬 것
 

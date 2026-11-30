@@ -36,8 +36,11 @@ const ITEMS = {
   servo:          { n: '서보 모터',  c: '#a86fb8', s: 'motor' },
   robot_arm:      { n: '로봇 팔',    c: '#e0843f', s: 'arm' },
   core:           { n: '자동화 코어', c: '#f2c14e', s: 'core' },
+  concrete:       { n: '콘크리트',   c: '#a2a29a', s: 'block' },
+  credit:         { n: '크레딧',     c: '#f2c14e', s: 'coin', virtual: true },   // 창고에만 쌓이는 화폐
 };
 const ITEM_ORDER = Object.keys(ITEMS);
+const REAL_ITEMS = ITEM_ORDER.filter(k => !ITEMS[k].virtual);
 const itemName = k => (ITEMS[k] ? ITEMS[k].n : k);
 
 // ── 레시피 ───────────────────────────────────────────────
@@ -65,6 +68,9 @@ const RECIPES = {
     { id: 'steel',      in: { iron_ingot: 2, coal: 1 },   out: { steel: 1 }, t: 4 },
     { id: 'steel_dust', in: { crushed_iron: 2, coal: 1 }, out: { steel: 1 }, t: 3 },
   ],
+  mixer: [
+    { id: 'concrete', in: { sand: 2, stone: 1 }, out: { concrete: 2 }, t: 3 },
+  ],
   asm: [
     { id: 'gear',        in: { iron_plate: 2 },                              out: { gear: 1 },        t: 2 },
     { id: 'copper_wire', in: { copper_plate: 1 },                            out: { copper_wire: 3 }, t: 1.5 },
@@ -88,6 +94,9 @@ const CATS = [
   { id: 'kin',  n: '회전력' },
   { id: 'prod', n: '가공' },
   { id: 'elec', n: '전기' },
+  { id: 'fluid', n: '유체' },
+  { id: 'rail', n: '레일' },
+  { id: 'deco', n: '꾸미기' },
 ];
 const BUILD = {
   belt:       { n: '컨베이어', cat: 'logi', cost: { iron_ingot: 1 }, line: true, speed: 2,
@@ -108,8 +117,8 @@ const BUILD = {
                 d: '물 옆에 두면 회전력 8을 만듭니다. 맞닿은 축과 기계로 전달돼요.' },
   windmill:   { n: '풍차', cat: 'kin', cost: { iron_ingot: 6, stone: 2 }, kin: true, cap: 4,
                 d: '어디에나 둘 수 있고 회전력 4를 만듭니다.' },
-  steam:      { n: '증기 엔진', cat: 'kin', cost: { iron_plate: 20, gear: 10 }, kin: true, cap: 24, fuel: 15,
-                d: '석탄을 태워 회전력 24를 만듭니다. 연결된 기계가 있을 때만 연료를 씁니다.' },
+  steam:      { n: '증기 엔진', cat: 'kin', cost: { iron_plate: 20, gear: 10 }, kin: true, cap: 24, fuel: 15, fluid: true, drink: 6,
+                d: '석탄을 태워 회전력 24를 만듭니다. 파이프로 물을 대면 50% 더 강해져요. 연결된 기계가 있을 때만 연료를 씁니다.' },
   drill:      { n: '회전 드릴', cat: 'prod', cost: { iron_ingot: 6, stone: 4 }, kin: true, load: 2, out: true, rate: 0.5,
                 d: '광맥 위에 놓으면 2초마다 광석 하나를 캐서 앞으로 내보냅니다. 회전력 2.' },
   edrill:     { n: '전기 드릴', cat: 'prod', cost: { steel: 10, circuit: 5, gear: 5 }, elec: true, use: 25, out: true, rate: 1.2,
@@ -130,12 +139,39 @@ const BUILD = {
                 d: '회전력 8을 받아 전력 40kW를 만듭니다.' },
   cable:      { n: '전선', cat: 'elec', cost: { copper_ingot: 1 }, line: true, elec: true,
                 d: '전력을 이웃한 전기 기계로 전달합니다.' },
-  coalgen:    { n: '화력 발전기', cat: 'elec', cost: { iron_plate: 20, circuit: 5 }, elec: true, gen: 60, fuel: 10,
-                d: '석탄을 태워 전력 60kW를 만듭니다.' },
+  coalgen:    { n: '화력 발전기', cat: 'elec', cost: { iron_plate: 20, circuit: 5 }, elec: true, gen: 60, fuel: 10, fluid: true, drink: 6,
+                d: '석탄을 태워 전력 60kW를 만듭니다. 파이프로 물을 대면 50% 더 강해져요.' },
+  pump:       { n: '펌프', cat: 'fluid', cost: { iron_plate: 10, gear: 5 }, fluid: true, pump: 20, up: true,
+                d: '물 바로 옆에 두면 물을 초당 20 퍼 올립니다. 파이프로 보내세요.' },
+  pipe:       { n: '파이프', cat: 'fluid', cost: { iron_plate: 1 }, line: true, fluid: true,
+                d: '물을 이웃한 유체 기계로 전달합니다.' },
+  mixer:      { n: '혼합기', cat: 'fluid', cost: { iron_plate: 15, gear: 10 }, kin: true, load: 4, fluid: true, drink: 8, recipes: 'mixer', out: true, up: true,
+                d: '모래 2와 돌 1에 물을 섞어 콘크리트 2를 만듭니다. 회전력 4, 물 초당 8.' },
+  rail:       { n: '레일', cat: 'rail', cost: { steel: 1, concrete: 1 }, line: true,
+                d: '싣는 역과 내리는 역을 잇는 선로입니다. 갈림길 없이 한 줄로 이어 주세요.' },
+  station:    { n: '화물역', cat: 'rail', cost: { steel_beam: 10, circuit: 10, concrete: 10 }, out: true, store: 80,
+                d: '싣는 역은 컨베이어로 받은 물건을 화차에 싣고, 내리는 역은 받은 물건을 화살표 쪽으로 내보냅니다. 역마다 화차가 한 대 다닙니다.' },
+  floor_brick:    { n: '벽돌 바닥', cat: 'deco', cost: { stone: 1 }, line: true, floor: 1, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
+  floor_metal:    { n: '철판 바닥', cat: 'deco', cost: { iron_plate: 1 }, line: true, floor: 2, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
+  floor_concrete: { n: '콘크리트 바닥', cat: 'deco', cost: { concrete: 1 }, line: true, floor: 3, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
+  lamp:       { n: '가로등', cat: 'deco', cost: { credit: 5, iron_ingot: 2 }, elec: true, use: 2, deco: true,
+                d: '전선에 이으면 밤에 주변을 밝힙니다. 전력 2kW.' },
+  tree:       { n: '나무', cat: 'deco', cost: { credit: 3 }, deco: true, d: '공장 사이에 그늘을 만듭니다.' },
+  flowerbed:  { n: '화단', cat: 'deco', cost: { credit: 4, stone: 2 }, deco: true, d: '작은 꽃밭입니다.' },
+  flag:       { n: '깃발', cat: 'deco', cost: { credit: 10, iron_ingot: 1 }, deco: true, d: '바람에 날리는 공장 깃발입니다. 강풍이 불면 세게 펄럭여요.' },
   hub:        { n: '본부', cat: null, cost: {},
                 d: '들어온 물건은 모두 창고에 쌓이고 목표 납품으로 집계됩니다.' },
 };
-const START_UNLOCK = ['belt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace'];
+const START_UNLOCK = ['belt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace',
+  'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
+// 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
+const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',
+  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer']);
+const UPGRADE_COST = {
+  2: { gear: 10, circuit: 5, credit: 5 },
+  3: { steel_beam: 10, adv_circuit: 5, credit: 20 },
+};
+const LV_MUL = [1, 1, 1.5, 2];
 
 // ── 목표 ─────────────────────────────────────────────────
 // id는 저장 파일에 쓰이므로 바꾸지 말 것. 순서대로 진행되고 마지막이 엔딩.
@@ -148,12 +184,12 @@ const GOALS = [
     unlock: ['dynamo', 'cable', 'assembler'],
     d: '압착기로 철판을 만들고 구리광맥도 열어 보세요. 드릴을 여러 대 돌려야 합니다.' },
   { id: 'electric', t: '전기의 시대', need: { gear: 400, copper_wire: 1000 },
-    unlock: ['efurnace', 'steam', 'coalgen', 'fastbelt', 'filter'],
+    unlock: ['efurnace', 'steam', 'coalgen', 'fastbelt', 'filter', 'pump', 'pipe'],
     d: '발전기로 회전력을 전기로 바꾸고, 조립기로 톱니와 구리선을 만드세요.' },
   { id: 'precision', t: '정밀 부품', need: { circuit: 800, glass: 500 },
-    unlock: ['alloy', 'edrill'],
+    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
-  { id: 'steel', t: '강철 시대', need: { steel: 1000, steel_beam: 500 }, unlock: [],
+  { id: 'steel', t: '강철 시대', need: { steel: 1000, steel_beam: 500 }, unlock: ['rail', 'station'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
   { id: 'motor', t: '모터 라인', need: { motor: 800 }, unlock: [],
     d: '톱니·회로·구리선을 한 조립기로 모아 모터를 만드세요.' },

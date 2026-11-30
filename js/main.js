@@ -76,6 +76,9 @@
     document.getElementById('goalCard').addEventListener('click', goalSheet);
     document.getElementById('btnStock').addEventListener('click', stockSheet);
     document.getElementById('btnMenu').addEventListener('click', menuSheet);
+    document.getElementById('btnReq').addEventListener('click', contractSheet);
+    document.getElementById('wxChip').addEventListener('click', wxSheet);
+    document.getElementById('gradeChip').addEventListener('click', achSheet);
     document.getElementById('sheet').addEventListener('click', onSheetClick);
 
     let firstRun = true;
@@ -114,6 +117,7 @@
       if (uiAcc > 0.3) {
         uiAcc = 0;
         renderGoal();
+        renderStatus();
         refreshAffordable();
         if (UI.sel) renderInspect();
       }
@@ -142,6 +146,16 @@
     const $id = id => document.getElementById(id);
     switch (m.dataset.m) {
       case 'help': helpSheet(); break;
+      case 'fulfil': {
+        const c = contracts();
+        const slot = c.slots.concat([c.weekly]).find(x => x && x.id === m.dataset.id);
+        const err = fulfil(slot);
+        toast(err || '의뢰를 완료했어요! 보상을 창고에 넣었어요', err ? 'bad' : 'good');
+        if (!err) { refreshAffordable(); saveLocal(camState()); }
+        contractSheet();
+        break;
+      }
+      case 'toggle-night': G.settings.noNight = !G.settings.noNight; wxSheet(); break;
       case 'center': centerOnHub(); closeSheet(); break;
       case 'save': {
         const ok = saveLocal(camState());

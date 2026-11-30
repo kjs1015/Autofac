@@ -48,6 +48,11 @@ function setupInput(cv) {
   const isLine = t => BUILD[t] && BUILD[t].line;
 
   function orientOrPlace(x, y, d) {
+    if (BUILD[UI.tool].floor) {
+      const err = build(UI.tool, x, y, d);
+      if (err && err !== '이미 같은 바닥이에요') toast(err, 'bad'); else refreshAffordable();
+      return;
+    }
     const b = at(x, y);
     if (b && b.t === UI.tool) {
       if (b.dir !== d && b.t !== 'cable') { b.dir = d; G.dirty = true; }
@@ -79,6 +84,8 @@ function setupInput(cv) {
     const b = demolish(x, y);
     if (b) {
       if (UI.sel === b) closeInspect();
+      refreshAffordable();
+    } else if (removeFloor(x, y)) {
       refreshAffordable();
     } else if (!quiet && at(x, y) && at(x, y).t === 'hub') toast('본부는 철거할 수 없어요', 'bad');
   }
@@ -164,8 +171,10 @@ function setupInput(cv) {
     if (!inMap(x, y)) return;
     const b = at(x, y);
     if (UI.tool === 'del') { removeAt(x, y, false); return; }
+    const ruin = ruinAt(x, y);
+    if (ruin) { openInspect({ ruin, x: ruin.x, y: ruin.y }); return; }
     if (UI.tool !== 'hand' && BUILD[UI.tool]) {
-      if (b) { openInspect(b); return; }
+      if (b && !BUILD[UI.tool].floor) { openInspect(b); return; }
       const err = build(UI.tool, x, y, UI.dir);
       if (err) toast(err, 'bad'); else refreshAffordable();
       return;
@@ -252,6 +261,83 @@ function refreshAffordable() {
   });
 }
 
+// ── 상단 상태 (시간·날씨·등급·의뢰) ─────────────────────
+const WX_ICON = {
+  clear: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="4.2"/><g stroke-width="1.8"><path d="M10 1.5v2.6M10 15.9v2.6M1.5 10h2.6M15.9 10h2.6M4 4l1.8 1.8M14.2 14.2 16 16M4 16l1.8-1.8M14.2 5.8 16 4"/></g></svg>',
+  rain: '<svg viewBox="0 0 20 20"><path d="M5 11a4 4 0 0 1 .6-8 5 5 0 0 1 9.2 1.8A3.2 3.2 0 0 1 15 11z"/><g stroke-width="1.6"><path d="M6 13.5l-1 3M10 13.5l-1 3M14 13.5l-1 3"/></g></svg>',
+  wind: '<svg viewBox="0 0 20 20" fill="none"><g stroke-width="1.8" stroke-linecap="round"><path d="M2 7h10a2.5 2.5 0 1 0-2.5-2.5"/><path d="M2 11h13a2.5 2.5 0 1 1-2.5 2.5"/><path d="M2 15h6"/></g></svg>',
+  drought: '<svg viewBox="0 0 20 20"><circle cx="10" cy="8" r="4.6"/><path d="M2 16h16v1.6H2z"/><g stroke-width="1.4"><path d="M4 13l2-1.5M16 13l-2-1.5M10 13.2v1.2"/></g></svg>',
+  night: '<svg viewBox="0 0 20 20"><path d="M13.5 2.5a7.5 7.5 0 1 0 4 12.4A6.5 6.5 0 0 1 13.5 2.5z"/></svg>',
+};
+function renderStatus() {
+  const w = weather(), night = darkness() > 0.5;
+  const icon = night && w.k === 'clear' ? WX_ICON.night : WX_ICON[w.k];
+  const wxHtml = `<span class="ico wx-${w.k}">${icon}</span><span><b>${timeLabel()}</b> · ${esc(WEATHER[w.k].n)}</span>`;
+  const el = $('#wxChip');
+  if (el._h !== wxHtml) { el._h = wxHtml; el.innerHTML = wxHtml; }
+  const v = valuePerMin(), gi = gradeIndex(v), g = GRADES[gi];
+  const gh = `<span class="medal" style="background:${g.c}"></span><span>${g.n}</span>`;
+  const ge = $('#gradeChip');
+  if (ge._h !== gh) { ge._h = gh; ge.innerHTML = gh; }
+  const n = readyContracts();
+  const badge = $('#reqBadge');
+  badge.hidden = !n; badge.textContent = n;
+}
+
+function wxSheet() {
+  const w = weather(), e = ex();
+  const left = Math.max(0, w.until - (e.clock || 0));
+  openSheet(`<h2>날씨와 시간</h2>
+    <dl class="saveinfo">
+      <dt>지금</dt><dd>${timeLabel()} · ${esc(WEATHER[w.k].n)}${esc(weatherHint(w.k))}</dd>
+      <dt>다음 날씨</dt><dd>약 ${Math.ceil(left / 60)}분 뒤 ${esc(WEATHER[w.next].n)}${esc(weatherHint(w.next))}</dd>
+    </dl>
+    <p class="desc">게임 속 하루는 12분이에요. 밤에는 불 켜진 기계와 가로등 주변만 밝아요. 비가 오면 물레바퀴가 1.5배, 가뭄에는 절반, 강풍이 불면 풍차가 2배가 됩니다. 날씨가 바뀌면 회전력 과부하가 생길 수 있으니 여유를 두세요.</p>
+    <div class="menu"><button class="act" data-m="toggle-night">${G.settings.noNight ? '밤 어둡게 켜기' : '밤 어둡게 끄기 (항상 밝게)'}</button></div>`, 'wx');
+}
+
+function contractCard(s, weekly) {
+  if (!s || !s.item) {
+    const wait = s && s.ready ? Math.max(0, s.ready - Date.now()) : 0;
+    return `<li class="ct empty"><p>새 의뢰가 ${wait > 60000 ? `${Math.ceil(wait / 3600000)}시간 안에` : '곧'} 들어와요</p></li>`;
+  }
+  const have = G.stock[s.item] || 0, ok = have >= s.n && !s.done;
+  const left = weekly ? '이번 주 일요일까지' : `${Math.max(1, Math.ceil((s.exp - Date.now()) / 3600000))}시간 남음`;
+  return `<li class="ct ${weekly ? 'weekly' : ''} ${s.done ? 'done' : ''}">
+    <div class="ch"><span class="tag">${weekly ? '주간 의뢰' : '의뢰'}</span><span class="left">${s.done ? '완료' : left}</span></div>
+    <div class="cb">${itemChip(s.item, `${Math.min(have, s.n).toLocaleString()} / ${s.n.toLocaleString()}`)}</div>
+    <div class="bar"><b style="width:${Math.min(100, have / s.n * 100).toFixed(1)}%"></b></div>
+    <div class="cr">보상 ${itemChip('credit', s.reward.credit)}${Object.entries(s.reward.items || {}).map(([k, n]) => itemChip(k, n)).join('')}</div>
+    ${s.done ? '' : `<button class="act ${ok ? 'go' : ''}" data-m="fulfil" data-id="${s.id}" ${ok ? '' : 'aria-disabled="true"'}>${ok ? '창고에서 납품하기' : '창고에 모이면 납품할 수 있어요'}</button>`}
+  </li>`;
+}
+function contractSheet() {
+  contractTick();
+  const c = contracts();
+  openSheet(`<h2>의뢰 게시판</h2>
+    <p class="desc">창고에 모인 물건으로 의뢰를 채우면 크레딧과 재료를 받아요. 일일 의뢰는 3일 동안 유지되고, 완료하면 4시간 뒤 새 의뢰가 와요. 주간 의뢰는 매주 월요일에 바뀝니다. 크레딧은 꾸미기와 업그레이드에 써요.</p>
+    <p class="kv">보유 크레딧 <b>${(G.stock.credit || 0).toLocaleString()}</b></p>
+    <ul class="contracts">${contractCard(c.weekly, true)}${c.slots.map(s => contractCard(s, false)).join('')}</ul>`, 'contracts');
+}
+
+function achSheet() {
+  const e = ex(), v = valuePerMin(), gi = gradeIndex(v), next = GRADES[gi + 1];
+  const got = ACHIEVEMENTS.filter(a => e.ach && e.ach[a.id]).length;
+  const grades = GRADES.slice(1).map((g, i) => `<li class="${i + 1 <= gi ? 'on' : ''} ${i + 1 <= (e.bestGrade || 0) ? 'best' : ''}"><span class="medal" style="background:${g.c}"></span>${g.n}<small>${g.min.toLocaleString()}</small></li>`).join('');
+  const list = ACHIEVEMENTS.map(a => {
+    const done = e.ach && e.ach[a.id];
+    const hide = a.hidden && !done;
+    return `<li class="${done ? 'done' : ''}"><b>${hide ? '???' : esc(a.n)}</b><p>${hide ? '숨은 업적' : esc(a.d)}</p><span class="rw">${done ? '달성' : `크레딧 ${a.r}`}</span></li>`;
+  }).join('');
+  openSheet(`<h2>공장 등급과 업적</h2>
+    <p class="desc">등급은 최근 5분 동안 본부에 납품한 물건의 가치로 매겨요. 고급 부품일수록 가치가 큽니다.</p>
+    <dl class="saveinfo"><dt>지금 생산 가치</dt><dd>분당 ${Math.round(v).toLocaleString()} · ${GRADES[gi].n}</dd>
+      <dt>다음 등급</dt><dd>${next ? `${next.n} (분당 ${next.min.toLocaleString()})` : '최고 등급이에요'}</dd></dl>
+    <ul class="grades">${grades}</ul>
+    <h3 class="sh">업적 ${got} / ${ACHIEVEMENTS.length}</h3>
+    <ul class="achs">${list}</ul>`, 'ach');
+}
+
 // ── 목표 카드 ────────────────────────────────────────────
 function renderGoal() {
   const g = currentGoal(), el = $('#goalCard');
@@ -288,12 +374,15 @@ function chips(obj) {
 }
 function countList(arr) { const o = {}; arr.forEach(i => o[i] = (o[i] || 0) + 1); return o; }
 const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(' + ')} → ${Object.entries(r.out).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(', ')}`;
-const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox']);
-const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo']);
+const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump',
+  'lamp', 'tree', 'flowerbed', 'flag']);
+const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
+  'pump', 'mixer', 'station', 'lamp']);
 
 function renderInspect() {
   const b = UI.sel;
   if (!b) return;
+  if (b.ruin) return renderRuin(b.ruin);
   if (b.t !== 'hub' && G.list.indexOf(b) < 0) { closeInspect(); return; }
   const def = BUILD[b.t];
   let h = `<header><h2>${esc(def.n)}</h2><button class="x" data-act="close" aria-label="닫기">✕</button></header><p class="desc">${esc(def.d)}</p>`;
@@ -303,7 +392,12 @@ function renderInspect() {
       <h3>손으로 녹이기</h3><p class="desc">광석 2개로 주괴 1개를 만듭니다. 막혔을 때 쓰세요.</p>
       <div class="row"><button class="act" data-act="smelt-iron">철광석 2 → 철 주괴</button><button class="act" data-act="smelt-copper">구리광석 2 → 구리 주괴</button></div>`;
   } else {
-    if (HAS_STATUS.has(b.t)) h += `<div class="status st-${b.st}"><i></i>${ST_TEXT[b.st] || ''}</div>`;
+    if (HAS_STATUS.has(b.t)) {
+      let txt = ST_TEXT[b.st] || '';
+      if (b.st === 'nopower') txt = { station: '레일로 이어진 역이 없음', pump: '물에 닿지 않음', lamp: '전기 없음', mixer: '회전력이나 물 부족' }[b.t] || txt;
+      if (b.t === 'station' && b.st === 'idle') txt = b.mode === 'load' ? '물건을 모으는 중' : '비어 있음';
+      h += `<div class="status st-${b.st}"><i></i>${txt}</div>`;
+    }
     if (b.t === 'drill' || b.t === 'edrill') {
       const o = G.ore[idx(b.x, b.y)];
       h += `<p class="kv">광맥 <b>${ORE_NAME[o]}</b> → ${esc(itemName(ORE_ITEM[o]))} · 분당 ${Math.round(BUILD[b.t].rate * 60)}개</p>`;
@@ -322,7 +416,26 @@ function renderInspect() {
         <div class="meter elec ${en.ratio < 1 ? 'bad' : ''}"><b style="width:${pct}%"></b></div>
         <p class="kv">생산 <b>${en.gen}kW</b> / 소비 <b>${en.use}kW</b> · 효율 ${(en.ratio * 100).toFixed(0)}%</p>`;
     }
-    if (b.t === 'waterwheel' && !b.water) h += `<p class="kv"><em>물에 닿아 있지 않아요</em></p>`;
+    const fn = fluidNet(b);
+    if (fn) {
+      const pct = fn.use ? Math.min(100, fn.sup / fn.use * 100) : (fn.sup ? 100 : 0);
+      h += `<h3>물 공급</h3>
+        <div class="meter water ${fn.use && fn.ratio < 1 ? 'bad' : ''}"><b style="width:${pct}%"></b></div>
+        <p class="kv">펌프 <b>${fn.sup}</b> / 사용 <b>${fn.use}</b> (초당)${(b.t === 'steam' || b.t === 'coalgen') ? ` · 출력 +${Math.round(50 * waterRatio(b))}%` : ''}</p>`;
+    }
+    if ((b.t === 'waterwheel' || b.t === 'pump') && !b.water) h += `<p class="kv"><em>물에 닿아 있지 않아요</em></p>`;
+    if (b.t === 'waterwheel' || b.t === 'windmill') h += `<p class="kv">지금 회전력 <b>${capOf(b)}</b> · 날씨 ${esc(WEATHER[weather().k].n)}</p>`;
+    if (b.t === 'station') {
+      h += `<h3>역 종류</h3><div class="row tight">
+        <button class="act ${b.mode === 'load' ? 'on' : ''}" data-act="mode" data-id="load">싣는 역</button>
+        <button class="act ${b.mode === 'unload' ? 'on' : ''}" data-act="mode" data-id="unload">내리는 역</button></div>`;
+      if (b.mode === 'load') {
+        const c = b.cart;
+        h += b.path
+          ? `<p class="kv">레일 <b>${b.path.length - 1}</b>칸 · 화차 ${c && c.dir > 0 ? `가는 중 (${c.items.length}개)` : c && c.dir < 0 ? '돌아오는 중' : '역에서 기다리는 중'}</p>`
+          : `<p class="kv"><em>레일로 이어진 내리는 역이 없어요</em></p>`;
+      }
+    }
     if (def.choose) {
       h += `<h3>레시피</h3><div class="recipes">` + RECIPES[def.recipes].map(r => {
         const ok = Object.keys(r.out)[0];
@@ -335,7 +448,7 @@ function renderInspect() {
     }
     if (def.pick) {
       h += `<h3>화살표 쪽으로 보낼 물건</h3><div class="picks">` +
-        ITEM_ORDER.map(k => `<button class="pk ${b.fi === k ? 'on' : ''}" data-act="pick" data-id="${k}" aria-label="${esc(itemName(k))}"><canvas data-item="${k}" data-s="24"></canvas><span>${esc(itemName(k))}</span></button>`).join('') +
+        REAL_ITEMS.map(k => `<button class="pk ${b.fi === k ? 'on' : ''}" data-act="pick" data-id="${k}" aria-label="${esc(itemName(k))}"><canvas data-item="${k}" data-s="24"></canvas><span>${esc(itemName(k))}</span></button>`).join('') +
         `</div><p class="kv">${b.fi ? `${esc(itemName(b.fi))}만 앞으로, 나머지는 양옆으로` : '고른 물건이 없으면 모두 앞으로 보냅니다'}</p>`;
     }
     if (def.recipes || def.fuel) {
@@ -346,6 +459,13 @@ function renderInspect() {
     else if (b.out.length) h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
     if (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter' || b.t === 'filter') {
       h += `<p class="kv">운반 중: ${b.item ? esc(itemName(b.item)) : '없음'}</p>`;
+    }
+    if (UPGRADABLE.has(b.t)) {
+      const c = upgradeCost(b);
+      h += `<h3>업그레이드 · 레벨 ${b.lv || 1}/3</h3>` + (c
+        ? `<p class="kv">레벨 ${(b.lv || 1) + 1}: 속도·출력 ${LV_MUL[(b.lv || 1) + 1]}배 · ${Object.entries(c).map(([k, n]) => `<span class="${(G.stock[k] || 0) < n ? 'short' : ''}">${esc(itemName(k))} ${n}</span>`).join(', ')}</p>
+           <div class="row tight"><button class="act" data-act="upgrade">업그레이드</button></div>`
+        : `<p class="kv">최고 레벨이에요 (${LV_MUL[3]}배)</p>`);
     }
     h += `<div class="row">${!NO_ROTATE.has(b.t) ? `<button class="act" data-act="rot">회전 ${ARROWS[b.dir]}</button>` : ''}
       <button class="act danger" data-act="del">철거</button></div>`;
@@ -359,11 +479,29 @@ function renderInspect() {
   el.querySelectorAll('canvas[data-item]').forEach(c => drawItemIcon(c, c.dataset.item, +(c.dataset.s || 18)));
 }
 
+function renderRuin(r) {
+  const c = RUIN_COST[r.t], rw = RUIN_REWARD[r.t];
+  let h = `<header><h2>${esc(RUIN_KINDS[r.k])}</h2><button class="x" data-act="close" aria-label="닫기">✕</button></header>`;
+  if (r.done) {
+    h += `<p class="desc">고쳐서 기념비가 되었어요. 옛 공장의 톱니가 다시 돕니다.</p>`;
+  } else {
+    h += `<p class="desc">오래전에 멈춘 공장 터입니다. 재료를 넣어 고치면 보상을 받아요. 본부에서 멀수록 귀한 보상이 나옵니다.</p>
+      <h3>수리 재료</h3><div class="chips">${Object.entries(c).map(([k, n]) => itemChip(k, `${Math.min(G.stock[k] || 0, n)}/${n}`)).join('')}</div>
+      <h3>보상</h3><div class="chips">${itemChip('credit', rw.credit)}${Object.entries(rw.items).map(([k, n]) => itemChip(k, n)).join('')}</div>
+      <div class="row"><button class="act" data-act="repair">고치기</button></div>`;
+  }
+  const el = $('#inspect');
+  if (el._h === h) return;
+  el._h = h; el.innerHTML = h;
+  el.querySelectorAll('canvas[data-item]').forEach(cv => drawItemIcon(cv, cv.dataset.item, 18));
+}
+
 function setupInspect() {
   $('#inspect').addEventListener('click', e => {
     const a = e.target.closest('[data-act]');
     if (!a || !UI.sel) return;
     const b = UI.sel;
+    if (b.ruin && a.dataset.act !== 'repair' && a.dataset.act !== 'close') return;
     switch (a.dataset.act) {
       case 'close': closeInspect(); break;
       case 'rot': b.dir = (b.dir + 1) & 3; G.dirty = true; renderInspect(); break;
@@ -376,6 +514,14 @@ function setupInspect() {
           b.inv = {}; b.cur = null; b.p = 0; b.rec = id;
         }
         renderInspect(); break;
+      }
+      case 'upgrade': { const err = doUpgrade(b); toast(err || `레벨 ${b.lv}로 올렸어요`, err ? 'bad' : 'good'); G.dirty = true; renderInspect(); refreshAffordable(); break; }
+      case 'mode': if (b.mode !== a.dataset.id) { resetCart(b); b.mode = a.dataset.id; b.cart = null; G.dirty = true; } renderInspect(); break;
+      case 'repair': {
+        const err = repairRuin(b.ruin);
+        if (err) toast(err, 'bad');
+        else { const r = RUIN_REWARD[b.ruin.t]; toast(`유적을 고쳤어요 · 크레딧 ${r.credit}과 재료를 받았어요`, 'good'); }
+        renderInspect(); refreshAffordable(); break;
       }
       case 'pick': b.fi = b.fi === a.dataset.id ? null : a.dataset.id; renderInspect(); break;
       case 'smelt-iron': if (!manualSmelt('iron_ore', 'iron_ingot')) toast('철광석이 2개 필요해요. 광맥을 눌러 캐세요.', 'bad'); renderInspect(); refreshAffordable(); break;
@@ -440,6 +586,11 @@ function helpSheet() {
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
     <li><b>선별기와 창고 상자.</b> 섞인 컨베이어는 <i>선별기</i>로 나누고, 생산이 들쭉날쭉한 곳에는 <i>창고 상자</i>를 끼워 두세요.</li>
+    <li><b>날씨와 밤.</b> 하루는 12분이에요. 비가 오면 물레바퀴, 강풍이 불면 풍차가 강해지고 가뭄에는 물레바퀴가 약해져요. 위쪽 날씨 버튼에서 다음 날씨를 미리 볼 수 있어요.</li>
+    <li><b>의뢰와 크레딧.</b> <i>의뢰</i> 버튼에서 창고 물건으로 의뢰를 채우면 크레딧을 받아요. 크레딧은 꾸미기와 <i>기계 업그레이드</i>(레벨 3까지, 최대 2배)에 씁니다.</li>
+    <li><b>유적.</b> 지도 곳곳의 <i>유적</i>을 눌러 재료를 넣고 고치면 크레딧과 귀한 재료를 줘요.</li>
+    <li><b>물.</b> 물가에 <i>펌프</i>를 놓고 <i>파이프</i>로 증기 엔진이나 화력 발전기에 이으면 출력이 50% 올라요. <i>혼합기</i>는 물로 콘크리트를 만듭니다.</li>
+    <li><b>화물 레일.</b> <i>싣는 역</i>과 <i>내리는 역</i>을 레일로 한 줄로 이으면 화차가 알아서 오가며 물건을 옮겨요. 먼 광맥에서 본부까지 나를 때 쓰세요.</li>
   </ol>
   <p class="desc">조작: 한 손가락으로 끌어 이동, 두 손가락으로 확대. 키보드는 R 회전, X 철거, Esc 취소. 진행 상황은 자동 저장됩니다(메뉴 → 저장).</p>`, 'help');
 }

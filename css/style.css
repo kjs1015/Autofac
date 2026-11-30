@@ -67,6 +67,16 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .bar { height: 6px; border-radius: 3px; background: #0d1113; overflow: hidden; }
 .bar b { display: block; height: 100%; background: linear-gradient(90deg, var(--brass-dim), var(--brass)); }
 
+/* 상단 상태 칩 */
+.chip-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; white-space: nowrap; font-weight: 500; }
+.chip-btn b { font-weight: 700; }
+.ico { width: 20px; height: 20px; display: inline-grid; }
+.ico svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; }
+.wx-clear { color: #f2c14e; } .wx-rain { color: #8fc1e3; } .wx-wind { color: #cfd8d2; } .wx-drought { color: #e89a4a; }
+.medal { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.25); flex: 0 0 auto; }
+#btnReq { position: relative; }
+.badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--bad); color: #fff; font: 700 12px/20px var(--f-display); text-align: center; box-sizing: border-box; }
+
 /* ── 하단 툴바 ── */
 #toolbar {
   position: absolute; left: 0; right: 0; bottom: 0;
@@ -192,6 +202,35 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .confirm { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid #6b302a; background: #2a1715; }
 .confirm p { margin: 0; }
 
+/* 의뢰 */
+.contracts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.ct { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #161c20; border: 1px solid #262f34; }
+.ct.weekly { border-color: var(--brass); background: #221d12; }
+.ct.done { opacity: 0.6; }
+.ct.empty p { margin: 0; color: var(--muted); font-size: 13px; }
+.ct .ch { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.ct .tag { font: 600 11px/1 var(--f-display); letter-spacing: 0.1em; color: var(--brass); }
+.ct .cr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.act.go { background: var(--brass); color: #1b1408; border-color: var(--brass); }
+.act[aria-disabled="true"] { opacity: 0.55; }
+.act.on { border-color: var(--brass); background: #2f2a1c; }
+.row.tight { margin-top: 8px; }
+.short { color: var(--bad); }
+.meter.water b { background: #4fa3d1; }
+
+/* 등급 · 업적 */
+.grades { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.grades li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #161c20; color: var(--muted); font-size: 13px; opacity: 0.6; }
+.grades li small { font-family: var(--f-display); font-size: 11px; }
+.grades li.best { opacity: 1; }
+.grades li.on { color: var(--text); box-shadow: inset 0 0 0 1px var(--brass); }
+.achs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.achs li { position: relative; padding: 10px 12px; border-radius: 10px; background: #161c20; border: 1px solid #262f34; }
+.achs li p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.achs li .rw { display: block; margin-top: 6px; font-size: 11px; color: var(--muted); }
+.achs li.done { border-color: #4f6b3a; background: #182014; }
+.achs li.done .rw { color: var(--ok); }
+
 /* 선별기 물건 고르기 */
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
 .pk { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border-radius: 9px; background: #11171a; border: 1px solid transparent; font-size: 11px; line-height: 1.2; }
@@ -231,7 +270,18 @@ textarea { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 8px 1
 .toast.out { opacity: 0; transform: translateY(-6px); }
 
 /* 좁은 화면 */
+@media (max-width: 1100px) {
+  .brand { display: none; }
+  .goal { width: min(300px, 34vw); }
+}
+@media (max-width: 860px) {
+  .chip-btn span:not(.ico):not(.medal) { display: none; }
+}
 @media (max-width: 720px) {
+  #hud { flex-wrap: wrap; }
+  #hud .goal { order: 10; flex: 1 1 100%; width: auto; }
+  #inspect { top: calc(env(safe-area-inset-top, 0px) + 150px); }
+  #toasts { top: calc(env(safe-area-inset-top, 0px) + 150px); }
   .brand { display: none; }
   .goal { width: auto; flex: 1; }
   .spacer { display: none; }

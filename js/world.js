@@ -6,7 +6,7 @@ const G = {
   stock: {}, delivered: {}, done: new Set(), goalBase: { id: null, base: {} },
   unlocked: new Set(), flags: {}, settings: {},
   created: 0, playTime: 0, savedAt: 0, rev: 0, gameId: '',
-  kin: [], elec: [], dirty: true, time: 0, fx: [],
+  kin: [], elec: [], fl: [], dirty: true, time: 0, fx: [], floor: null, extra: {},
   rate: { buckets: [], cur: {}, t: 0 },
   onGoal: null,
 };
@@ -127,6 +127,8 @@ function resetState() {
   G.playTime = 0; G.time = 0; G.fx = []; G.dirty = true;
   G.rate = { buckets: [], cur: {}, t: 0 };
   G.rev = 0; G.savedAt = 0;
+  G.extra = {}; G.orphans = [];
+  G.floor = new Uint8Array(G.W * G.H);
 }
 
 function newGame(seed, created) {
@@ -138,6 +140,7 @@ function newGame(seed, created) {
   G.stock = { iron_ingot: 60, stone: 50 };
   placeHub(pos.hubX, pos.hubY);
   refreshUnlocks();
+  initFeatures();
 }
 
 function placeHub(hx, hy) {
@@ -150,8 +153,9 @@ function placeHub(hx, hy) {
 
 function makeB(t, x, y, dir) {
   const b = { t, x, y, dir, inv: {}, out: [], p: 0, cur: null, fuel: 0, burn: 0,
-              item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1 };
+              item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1, fn: -1, lv: 1 };
   if (t === 'assembler') b.rec = RECIPES.asm[0].id;
+  if (t === 'station') { b.mode = 'load'; b.cart = null; }
   return b;
 }
 
@@ -179,6 +183,7 @@ function checkGoal() {
   if (!p || !p.every(e => e.have >= e.n)) return;
   const g = currentGoal();
   G.done.add(g.id);
+  if (isNight()) stat('nightGoal');
   refreshUnlocks();
   if (g.ending) G.flags.endingAt = Date.now();
   if (G.onGoal) G.onGoal(g);
@@ -190,9 +195,11 @@ function canPlace(t, x, y) {
   const i = idx(x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
   if (G.terrain[i] === 1) return '물 위에는 지을 수 없어요';
-  if (G.grid[i]) return '이미 건물이 있어요';
+  if (ruinAt(x, y)) return '유적이 있는 자리예요. 눌러서 고쳐 보세요';
+  if (BUILD[t].floor) { if (G.floor[i] === BUILD[t].floor) return '이미 같은 바닥이에요'; }
+  else if (G.grid[i]) return '이미 건물이 있어요';
   if ((t === 'drill' || t === 'edrill') && !G.ore[i]) return '드릴은 광맥 위에 놓아야 해요';
-  if (t === 'waterwheel' && !nearWater(x, y)) return '물레바퀴는 물 바로 옆에 놓아야 해요';
+  if ((t === 'waterwheel' || t === 'pump') && !nearWater(x, y)) return `${BUILD[t].n}는 물 바로 옆에 놓아야 해요`;
   const c = BUILD[t].cost;
   for (const k in c) if ((G.stock[k] || 0) < c[k]) return `재료 부족: ${itemName(k)} ${c[k]}개 필요`;
   return null;
@@ -203,11 +210,28 @@ function build(t, x, y, dir) {
   if (err) return err;
   const c = BUILD[t].cost;
   for (const k in c) G.stock[k] -= c[k];
+  if (BUILD[t].floor) {
+    const old = G.floor[idx(x, y)];
+    if (old) { const od = Object.values(BUILD).find(d => d.floor === old); if (od) for (const k in od.cost) refund(k, od.cost[k]); }
+    G.floor[idx(x, y)] = BUILD[t].floor;
+    return null;
+  }
   const b = makeB(t, x, y, dir);
   G.grid[idx(x, y)] = b;
   G.list.push(b);
   G.dirty = true;
+  stat('built');
   return null;
+}
+
+function removeFloor(x, y) {
+  if (!inMap(x, y)) return false;
+  const v = G.floor[idx(x, y)];
+  if (!v) return false;
+  const d = Object.values(BUILD).find(b => b.floor === v);
+  if (d) for (const k in d.cost) refund(k, d.cost[k]);
+  G.floor[idx(x, y)] = 0;
+  return true;
 }
 
 function refund(item, n) { if (n > 0) G.stock[item] = (G.stock[item] || 0) + n; }
@@ -222,6 +246,8 @@ function demolish(x, y) {
   if (b.item) refund(b.item, 1);
   if (b.fuel) refund('coal', b.fuel);
   if (b.cur) for (const k in b.cur.in) refund(k, b.cur.in[k]);
+  if (b.cart && b.cart.items) b.cart.items.forEach(it => refund(it, 1));
+  refundUpgrades(b);
   G.grid[idx(x, y)] = null;
   G.list.splice(G.list.indexOf(b), 1);
   G.dirty = true;
@@ -235,15 +261,18 @@ function kinSide(b, d) {
   return true;
 }
 const elecSide = b => !!BUILD[b.t].elec;
+const fluidSide = b => !!BUILD[b.t].fluid;
 
 function rebuildNets() {
-  G.kin = []; G.elec = [];
-  for (const b of G.list) { b.kn = -1; b.en = -1; }
+  G.kin = []; G.elec = []; G.fl = [];
+  for (const b of G.list) { b.kn = -1; b.en = -1; b.fn = -1; }
   for (const b of G.list) {
     if (BUILD[b.t].kin && b.kn < 0) flood(b, 'kn', G.kin, kinSide, { ang: 0 });
     if (BUILD[b.t].elec && b.en < 0) flood(b, 'en', G.elec, elecSide, { ratio: 0 });
+    if (BUILD[b.t].fluid && b.fn < 0) flood(b, 'fn', G.fl, fluidSide, { ratio: 0 });
   }
-  for (const b of G.list) if (b.t === 'waterwheel') b.water = nearWater(b.x, b.y);
+  for (const b of G.list) if (b.t === 'waterwheel' || b.t === 'pump') b.water = nearWater(b.x, b.y);
+  buildRailPaths();
   G.dirty = false;
 }
 
@@ -267,11 +296,84 @@ const kinNet = b => G.kin[b.kn];
 const elecNet = b => G.elec[b.en];
 const kinOk = b => { const n = kinNet(b); return !!(n && n.ok); };
 const elecRatio = b => { const n = elecNet(b); return n ? n.ratio : 0; };
+const fluidNet = b => G.fl[b.fn];
+const waterRatio = b => { const n = fluidNet(b); return n && n.use ? n.ratio : 0; };
 
 function capOf(b) {
-  if (b.t === 'waterwheel') return b.water ? BUILD.waterwheel.cap : 0;
-  if (b.t === 'steam') return b.burn > 0 ? BUILD.steam.cap : 0;
+  const m = lvMul(b);
+  if (b.t === 'waterwheel') return b.water ? Math.round(BUILD.waterwheel.cap * m * wxMul('ww')) : 0;
+  if (b.t === 'windmill') return Math.round(BUILD.windmill.cap * m * wxMul('wm'));
+  if (b.t === 'steam') return b.burn > 0 ? Math.round(BUILD.steam.cap * m * (1 + 0.5 * waterRatio(b))) : 0;
   return BUILD[b.t].cap || 0;
+}
+
+// ── 화물 레일 ────────────────────────────────────────────
+// 싣는 역에서 레일을 따라가 처음 만나는 내리는 역까지의 경로를 찾는다.
+function buildRailPaths() {
+  for (const b of G.list) {
+    if (b.t !== 'station') continue;
+    b.path = null; b.dest = null;
+    if (b.mode !== 'load') continue;
+    const prev = new Map(), start = idx(b.x, b.y);
+    const queue = [];
+    for (let d = 0; d < 4; d++) {
+      const nx = b.x + DIRS[d][0], ny = b.y + DIRS[d][1];
+      const nb = at(nx, ny);
+      if (nb && nb.t === 'rail') { prev.set(idx(nx, ny), start); queue.push(nb); }
+    }
+    let found = null;
+    while (queue.length && !found) {
+      const r = queue.shift();
+      for (let d = 0; d < 4 && !found; d++) {
+        const nx = r.x + DIRS[d][0], ny = r.y + DIRS[d][1], ni = idx(nx, ny) ;
+        const nb = at(nx, ny);
+        if (!nb || prev.has(ni) || ni === start) continue;
+        if (nb.t === 'rail') { prev.set(ni, idx(r.x, r.y)); queue.push(nb); }
+        else if (nb.t === 'station' && nb.mode === 'unload') { prev.set(ni, idx(r.x, r.y)); found = nb; }
+      }
+    }
+    if (!found) { if (b.cart && b.cart.s > 0) resetCart(b); continue; }
+    const path = [];
+    for (let i = idx(found.x, found.y); i !== start; i = prev.get(i)) path.push([i % G.W, Math.floor(i / G.W)]);
+    path.push([b.x, b.y]);
+    path.reverse();
+    b.path = path; b.dest = found;
+    if (!b.cart) b.cart = { s: 0, dir: 0, items: [], wait: 0 };
+    if (b.cart.s > path.length - 1) b.cart.s = path.length - 1;
+  }
+}
+function resetCart(b) {
+  if (!b.cart) return;
+  for (const it of b.cart.items) { if (b.out.length < BUILD.station.store) b.out.push(it); else refund(it, 1); }
+  b.cart = { s: 0, dir: 0, items: [], wait: 0 };
+}
+function stationTick(b, dt) {
+  if (b.mode === 'unload') {
+    if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
+    b.st = b.out.length ? 'work' : 'idle';
+    return;
+  }
+  const c = b.cart;
+  if (!b.path || !c) { b.st = 'nopower'; return; }
+  const last = b.path.length - 1;
+  if (c.dir === 0) {
+    c.wait += dt;
+    if (b.out.length >= 20 || (b.out.length > 0 && c.wait > 8)) {
+      c.items = b.out.splice(0, 40); c.dir = 1; c.wait = 0;
+    }
+    b.st = c.dir ? 'work' : 'idle';
+    return;
+  }
+  b.st = 'work';
+  c.s += c.dir * dt * 5;
+  if (c.dir > 0 && c.s >= last) {
+    c.s = last;
+    const dest = b.dest;
+    while (c.items.length && dest.out.length < BUILD.station.store) dest.out.push(c.items.shift());
+    if (!c.items.length) { c.dir = -1; stat('trips'); }
+  } else if (c.dir < 0 && c.s <= 0) {
+    c.s = 0; c.dir = 0; c.wait = 0;
+  }
 }
 
 // ── 아이템 이동 ──────────────────────────────────────────
@@ -283,6 +385,7 @@ function recipeList(b) {
 
 function acceptsItem(b, item) {
   const def = BUILD[b.t];
+  if (b.t === 'station' && b.mode !== 'load') return false;
   if (def.store) return b.out.length < def.store ? 'store' : false;
   if (def.fuel && item === 'coal') {
     if (b.fuel < 8) return 'fuel';
@@ -333,8 +436,9 @@ function deliver(item) {
 // 최근 1분 동안의 분당 납품량
 function ratePerMin(item) {
   let n = G.rate.cur[item] || 0;
-  for (const b of G.rate.buckets) n += b[item] || 0;
-  const span = G.rate.buckets.length * 10 + G.rate.t;
+  const recent = G.rate.buckets.slice(-6);
+  for (const b of recent) n += b[item] || 0;
+  const span = recent.length * 10 + G.rate.t;
   return span > 5 ? n * 60 / span : 0;
 }
 
@@ -343,6 +447,7 @@ function manualMine(x, y) {
   const o = G.ore[idx(x, y)];
   if (!o || at(x, y)) return null;
   refund(ORE_ITEM[o], 1);
+  stat('mined');
   G.fx.push({ x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `+1 ${itemName(ORE_ITEM[o])}`, t: 0 });
   return ORE_ITEM[o];
 }
@@ -383,7 +488,7 @@ function machineTick(b, dt, speed) {
   }
   if (speed <= 0) { b.st = 'nopower'; return; }
   b.st = 'work';
-  b.p += dt * speed * (def.mul || 1) / b.cur.t;
+  b.p += dt * speed * (def.mul || 1) * lvMul(b) / b.cur.t;
   if (b.p >= 1) {
     for (const k in b.cur.out) for (let i = 0; i < b.cur.out[k]; i++) b.out.push(k);
     b.cur = null; b.p = 0;
@@ -395,7 +500,7 @@ function drillTick(b, dt, speed) {
   if (b.out.length >= 3) { b.st = 'full'; return; }
   if (speed <= 0) { b.st = 'nopower'; return; }
   b.st = 'work';
-  b.p += dt * speed * BUILD[b.t].rate;
+  b.p += dt * speed * BUILD[b.t].rate * lvMul(b);
   if (b.p >= 1) { b.p -= 1; b.out.push(ORE_ITEM[G.ore[idx(b.x, b.y)]]); }
 }
 
@@ -434,6 +539,16 @@ function tick(dt) {
   G.time += dt;
   G.playTime += dt;
   if (G.dirty) rebuildNets();
+  featureTick(dt);
+
+  for (const n of G.fl) {
+    n.sup = 0; n.use = 0;
+    for (const b of n.m) {
+      if (b.t === 'pump' && b.water) n.sup += BUILD.pump.pump * lvMul(b);
+      if (BUILD[b.t].drink && (b.t !== 'steam' && b.t !== 'coalgen' || b.burn > 0)) n.use += BUILD[b.t].drink;
+    }
+    n.ratio = n.use ? Math.min(1, n.sup / n.use) : (n.sup > 0 ? 1 : 0);
+  }
 
   for (const n of G.kin) {
     n.cap = 0; n.load = 0;
@@ -444,8 +559,8 @@ function tick(dt) {
   for (const n of G.elec) {
     n.gen = 0; n.use = 0;
     for (const b of n.m) {
-      if (b.t === 'dynamo' && kinOk(b)) n.gen += BUILD.dynamo.gen;
-      if (b.t === 'coalgen' && b.burn > 0) n.gen += BUILD.coalgen.gen;
+      if (b.t === 'dynamo' && kinOk(b)) n.gen += Math.round(BUILD.dynamo.gen * lvMul(b));
+      if (b.t === 'coalgen' && b.burn > 0) n.gen += Math.round(BUILD.coalgen.gen * lvMul(b) * (1 + 0.5 * waterRatio(b)));
       n.use += BUILD[b.t].use || 0;
     }
     n.ratio = n.use ? Math.min(1, n.gen / n.use) : 1;
@@ -475,6 +590,10 @@ function tick(dt) {
       case 'steam': { const n = kinNet(b); burnerTick(b, dt, !!(n && n.load > 0)); break; }
       case 'coalgen': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'dynamo': b.st = kinOk(b) ? 'work' : 'nopower'; break;
+      case 'mixer': machineTick(b, dt, kinOk(b) ? waterRatio(b) : 0); break;
+      case 'pump': { const n = fluidNet(b); b.st = !b.water ? 'nopower' : (n && n.use > 0 ? 'work' : 'idle'); break; }
+      case 'station': stationTick(b, dt); break;
+      case 'lamp': b.st = elecRatio(b) > 0 ? 'work' : 'nopower'; break;
     }
   }
 
@@ -482,7 +601,7 @@ function tick(dt) {
   G.rate.t += dt;
   if (G.rate.t >= 10) {
     G.rate.buckets.push(G.rate.cur);
-    if (G.rate.buckets.length > 6) G.rate.buckets.shift();
+    if (G.rate.buckets.length > 30) G.rate.buckets.shift();
     G.rate.cur = {}; G.rate.t = 0;
   }
 

@@ -57,12 +57,18 @@ function encodeBuilding(b) {
   if (b.rr) s.rr = b.rr & 1023;
   if (b.cur) s.cur = { in: b.cur.in, out: b.cur.out, t: b.cur.t, p: r3(b.p) };
   if ((b.t === 'drill' || b.t === 'edrill') && b.p) s.p = r3(b.p);
+  if (b.lv > 1) s.lv = b.lv;
+  if (b.t === 'station') {
+    s.mode = b.mode;
+    if (b.cart && (b.cart.s || b.cart.items.length)) s.cart = { s: r3(b.cart.s), dir: b.cart.dir, items: b.cart.items.slice(), wait: r3(b.cart.wait) };
+  }
   const row = [b.t, b.x, b.y, b.dir];
   if (Object.keys(s).length) row.push(s);
   return row;
 }
 
 function serialize(camState) {
+  if (typeof syncExtra === 'function') syncExtra();
   return {
     format: SAVE_FORMAT, v: SAVE_V,
     gameId: G.gameId, created: G.created, savedAt: G.savedAt || Date.now(), rev: G.rev,
@@ -129,11 +135,18 @@ function applySave(raw) {
         b.cur = { in: cleanCounts(st.cur.in), out: cleanCounts(st.cur.out), t: +st.cur.t };
         b.p = Math.min(1, +st.cur.p || 0);
       } else if (!b.item && st.p) b.p = Math.min(1, +st.p || 0);
+      if (st.lv) b.lv = Math.max(1, Math.min(3, st.lv | 0));
+      if (st.mode === 'load' || st.mode === 'unload') b.mode = st.mode;
+      if (isObj(st.cart) && Array.isArray(st.cart.items)) {
+        b.cart = { s: Math.max(0, +st.cart.s || 0), dir: Math.max(-1, Math.min(1, st.cart.dir | 0)),
+                   items: st.cart.items.filter(i => typeof i === 'string'), wait: +st.cart.wait || 0 };
+      }
     }
     G.grid[idx(b.x, b.y)] = b;
     G.list.push(b);
   }
   refreshUnlocks();
+  initFeatures();
   G.dirty = true;
   return s;
 }

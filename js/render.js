@@ -144,6 +144,16 @@ function drawItem(ctx, item, x, y, s) {
       ctx.fillStyle = '#c9ced4'; ctx.beginPath(); ctx.arc(-2, -3, 2.2, 0, 7); ctx.fill();
       ctx.fillRect(-9, 6, 7, 3);
       break;
+    case 'block':
+      ctx.fillRect(-7, -6, 14, 12); ctx.strokeRect(-7, -6, 14, 12);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      for (const [a, b2] of [[-4, -2], [2, 1], [-1, 3], [4, -3]]) ctx.fillRect(a, b2, 1.6, 1.6);
+      break;
+    case 'coin':
+      ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#a67c1c'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, 0, 4.2, 0.6, 5.7); ctx.stroke();
+      break;
     case 'core':
       ctx.shadowColor = '#f2c14e'; ctx.shadowBlur = 8;
       ctx.beginPath();
@@ -491,6 +501,128 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) statusLight(ctx, b.st);
       break;
     }
+    case 'pump': {
+      casing(ctx, '#3e5866', '#1d2a31');
+      ctx.fillStyle = '#5e8aa0'; rr(ctx, 9, 9, 22, 22, 11); ctx.fill();
+      const sp = !icon && b.st === 'work' ? G.time * 4 : 0.3;
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(sp);
+      ctx.fillStyle = '#cfe6f0';
+      for (let k = 0; k < 3; k++) { ctx.rotate(Math.PI * 2 / 3); ctx.beginPath(); ctx.ellipse(5, 0, 5, 2.4, 0, 0, 7); ctx.fill(); }
+      ctx.restore();
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
+    case 'pipe': {
+      const sides = [];
+      for (let d = 0; d < 4; d++) {
+        if (icon) { if (d === 0 || d === 2) sides.push(d); continue; }
+        const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+        if (nb && BUILD[nb.t].fluid) sides.push(d);
+      }
+      const wet = icon || (fluidNet(b) && fluidNet(b).sup > 0);
+      for (const pass of [0, 1, 2]) {
+        ctx.strokeStyle = ['#1f2b31', '#6f8794', wet ? '#4fa3d1' : '#3d4a52'][pass];
+        ctx.lineWidth = [12, 9, 3][pass];
+        ctx.beginPath();
+        for (const d of sides) { ctx.moveTo(20, 20); ctx.lineTo(20 + DIRS[d][0] * 20, 20 + DIRS[d][1] * 20); }
+        if (!sides.length) { ctx.moveTo(14, 20); ctx.lineTo(26, 20); }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#8aa1ad'; ctx.beginPath(); ctx.arc(20, 20, 6, 0, 7); ctx.fill();
+      break;
+    }
+    case 'mixer': {
+      kinStubs(ctx, steelC);
+      casing(ctx, '#4b5a5e', '#22292b');
+      ctx.fillStyle = '#2b3336'; ctx.beginPath(); ctx.arc(20, 20, 12, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(!icon && b.st === 'work' ? ang * 3 : 0.5);
+      ctx.strokeStyle = '#a2a29a'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#4fa3d1'; ctx.beginPath(); ctx.arc(32, 8, 2.5, 0, 7); ctx.fill();
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#a2a29a'); }
+      break;
+    }
+    case 'rail': {
+      const sides = [];
+      for (let d = 0; d < 4; d++) {
+        if (icon) { if (d === 0 || d === 2) sides.push(d); continue; }
+        const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+        if (nb && (nb.t === 'rail' || nb.t === 'station')) sides.push(d);
+      }
+      if (!sides.length) sides.push(0, 2);
+      if (sides.length === 1) sides.push(opp(sides[0]));
+      for (const d of sides) {
+        ctx.save(); ctx.translate(20, 20); ctx.rotate(d * Math.PI / 2);
+        ctx.fillStyle = '#6b5236';
+        for (let k = 0; k < 3; k++) ctx.fillRect(2 + k * 7, -12, 4, 24);
+        ctx.fillStyle = '#b8c0c8';
+        ctx.fillRect(-2, -9, 22, 3); ctx.fillRect(-2, 6, 22, 3);
+        ctx.restore();
+      }
+      ctx.fillStyle = '#b8c0c8'; ctx.fillRect(16, 11, 8, 3); ctx.fillRect(16, 26, 8, 3);
+      break;
+    }
+    case 'station': {
+      casing(ctx, b.mode === 'unload' ? '#4a3b5a' : '#3b5a4a', '#1c1f22');
+      ctx.fillStyle = '#d8d2b8'; ctx.fillRect(7, 8, 26, 4);
+      ctx.fillStyle = '#1f2326'; ctx.fillRect(9, 15, 22, 13);
+      if (!icon) {
+        const fill = Math.min(1, b.out.length / BUILD.station.store);
+        ctx.fillStyle = '#e9b949'; ctx.fillRect(9, 28 - 13 * fill, 22, 13 * fill);
+      }
+      ctx.fillStyle = '#fff'; ctx.font = '700 9px "IBM Plex Sans KR", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(icon ? '역' : (b.mode === 'unload' ? '내림' : '실음'), 20, 25);
+      ctx.textAlign = 'left';
+      if (icon || b.mode === 'unload') outArrow(ctx, b.dir);
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
+    case 'lamp': {
+      ctx.fillStyle = '#2a3034'; ctx.fillRect(18, 12, 4, 24);
+      ctx.fillStyle = '#3a4248'; ctx.fillRect(13, 33, 14, 4);
+      const on = icon || b.st === 'work';
+      ctx.fillStyle = on ? '#ffe7a3' : '#59605f';
+      ctx.beginPath(); ctx.arc(20, 10, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#2a3034'; ctx.fillRect(14, 3, 12, 3);
+      break;
+    }
+    case 'tree': {
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(21, 33, 13, 4, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6b4a2c'; ctx.fillRect(18, 22, 5, 12);
+      const sway = icon ? 0 : Math.sin(G.time * 1.3 + b.x) * (weather().k === 'wind' ? 2 : 0.6);
+      ctx.fillStyle = '#2f6b3a'; ctx.beginPath(); ctx.arc(20 + sway, 16, 12, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3f8a4a'; ctx.beginPath(); ctx.arc(16 + sway, 13, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(25 + sway, 18, 6, 0, 7); ctx.fill();
+      break;
+    }
+    case 'flowerbed': {
+      ctx.fillStyle = '#6b5a45'; rr(ctx, 5, 8, 30, 24, 6); ctx.fill();
+      ctx.fillStyle = '#3f6b3a'; rr(ctx, 8, 11, 24, 18, 5); ctx.fill();
+      const cols = ['#e86a7a', '#f2c14e', '#e8e3f2', '#b37fe0'];
+      for (let k = 0; k < 7; k++) {
+        ctx.fillStyle = cols[k % 4];
+        ctx.beginPath(); ctx.arc(11 + (k * 7) % 19, 14 + ((k * 5) % 12), 2.6, 0, 7); ctx.fill();
+      }
+      break;
+    }
+    case 'flag': {
+      ctx.fillStyle = '#3a4248'; ctx.fillRect(10, 4, 3, 33);
+      ctx.fillStyle = '#2a3034'; ctx.fillRect(6, 35, 11, 3);
+      const strong = !icon && weather().k === 'wind';
+      const tt = icon ? 0 : G.time * (strong ? 9 : 3);
+      ctx.fillStyle = PAL.brass;
+      ctx.beginPath(); ctx.moveTo(13, 5);
+      for (let k = 0; k <= 6; k++) ctx.lineTo(13 + k * 4, 5 + Math.sin(tt + k * 0.9) * (strong ? 2.5 : 1.2));
+      for (let k = 6; k >= 0; k--) ctx.lineTo(13 + k * 4, 17 + Math.sin(tt + k * 0.9) * (strong ? 2.5 : 1.2));
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1b1408'; ctx.beginPath(); ctx.arc(22, 11, 2.6, 0, 7); ctx.fill();
+      break;
+    }
+    case 'floor_brick': case 'floor_metal': case 'floor_concrete':
+      drawFloor(ctx, BUILD[b.t].floor, 0, 0);
+      break;
     case 'hub': {
       const S = TS * 3;
       ctx.fillStyle = '#2a2f2c'; rr(ctx, 2, 2, S - 4, S - 4, 10); ctx.fill();
@@ -516,6 +648,114 @@ function drawBuilding(ctx, b, icon) {
   }
 }
 
+function drawFloor(ctx, v, px, py) {
+  if (v === 1) {
+    ctx.fillStyle = '#8a5a44'; ctx.fillRect(px, py, TS, TS);
+    ctx.fillStyle = '#6e4636';
+    for (let r = 0; r < 4; r++) { ctx.fillRect(px, py + r * 10, TS, 1.5); ctx.fillRect(px + (r % 2 ? 0 : 10) + 0, py + r * 10, 1.5, 10); ctx.fillRect(px + (r % 2 ? 20 : 30), py + r * 10, 1.5, 10); }
+  } else if (v === 2) {
+    ctx.fillStyle = '#7d8790'; ctx.fillRect(px, py, TS, TS);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) ctx.fillRect(px + 4 + k * 10 + (j % 2) * 4, py + 4 + j * 10, 4, 1.5);
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
+  } else if (v === 3) {
+    ctx.fillStyle = '#9a9a92'; ctx.fillRect(px, py, TS, TS);
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
+  }
+}
+
+function drawRuin(ctx, r) {
+  ctx.save(); ctx.translate(r.x * TS, r.y * TS);
+  if (r.done) {
+    ctx.fillStyle = '#4a5a4a'; rr(ctx, 4, 4, 32, 32, 6); ctx.fill();
+    ctx.strokeStyle = PAL.brass; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = PAL.brass; gearPath(ctx, 20, 20, 10, 8, G.time * 0.5); ctx.fill();
+    ctx.fillStyle = '#4a5a4a'; ctx.beginPath(); ctx.arc(20, 20, 4, 0, 7); ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(20, 32, 16, 5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5a5249';
+    ctx.beginPath(); ctx.moveTo(5, 34); ctx.lineTo(8, 14); ctx.lineTo(15, 18); ctx.lineTo(19, 6); ctx.lineTo(26, 12); ctx.lineTo(33, 9); ctx.lineTo(36, 34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#7a4a2e'; ctx.fillRect(12, 22, 6, 9); ctx.fillRect(24, 18, 5, 13);
+    ctx.strokeStyle = '#3a342e'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(10, 27); ctx.lineTo(30, 24); ctx.stroke();
+    // 수리 표시
+    const pulse = 0.5 + 0.5 * Math.sin(G.time * 3);
+    ctx.fillStyle = `rgba(242,193,78,${0.5 + 0.4 * pulse})`;
+    ctx.beginPath(); ctx.arc(32, 7, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1b1408'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 32, 10); ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+function lvPips(ctx, b) {
+  if (!b.lv || b.lv < 2) return;
+  ctx.fillStyle = '#f2c14e';
+  for (let k = 0; k < b.lv - 1; k++) { ctx.beginPath(); ctx.arc(31 - k * 5, 9, 2, 0, 7); ctx.fill(); }
+}
+
+// 밤 조명 · 날씨 효과 (화면 좌표)
+let lightCanvas = null;
+const LIGHT = { lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
+function lightOf(b) {
+  const r = LIGHT[b.t];
+  if (!r) return 0;
+  if (b.t === 'hub' || b.t === 'station') return r;
+  if (b.t === 'lamp') return b.st === 'work' ? r : 0;
+  if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen') return b.burn > 0 ? r : 0;
+  return b.st === 'work' ? r : 0;
+}
+function drawAtmosphere(ctx, view, cam, vis) {
+  const { w, h, dpr } = view;
+  const dark = (G.settings && G.settings.noNight) ? 0 : darkness();
+  const wx = weather().k;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (dark > 0.01) {
+    if (!lightCanvas) lightCanvas = document.createElement('canvas');
+    if (lightCanvas.width !== Math.round(w) || lightCanvas.height !== Math.round(h)) { lightCanvas.width = Math.round(w); lightCanvas.height = Math.round(h); }
+    const l = lightCanvas.getContext('2d');
+    l.globalCompositeOperation = 'source-over';
+    l.clearRect(0, 0, w, h);
+    l.fillStyle = `rgba(10,16,40,${0.62 * dark})`;
+    l.fillRect(0, 0, w, h);
+    l.globalCompositeOperation = 'destination-out';
+    const z = cam.z, ox = w / 2 - cam.x * z, oy = h / 2 - cam.y * z;
+    for (const b of G.list) {
+      if (!vis(b)) continue;
+      const r = lightOf(b);
+      if (!r) continue;
+      const sz = (b.w || 1) * TS;
+      const cx = (b.x * TS + sz / 2) * z + ox, cy = (b.y * TS + sz / 2) * z + oy, rad = r * TS * z;
+      const g = l.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      l.fillStyle = g; l.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    }
+    ctx.drawImage(lightCanvas, 0, 0, w, h);
+  }
+  if (wx === 'rain') {
+    ctx.strokeStyle = 'rgba(180,210,235,0.35)'; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    const n = Math.round(w * h / 9000);
+    for (let i = 0; i < n; i++) {
+      const sx = (hash(i, 7) * w + G.time * 60) % w, sy = (hash(3, i) * h + G.time * 520 * (0.8 + hash(i, i) * 0.4)) % h;
+      ctx.moveTo(sx, sy); ctx.lineTo(sx - 3, sy + 12);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(40,60,80,0.10)'; ctx.fillRect(0, 0, w, h);
+  } else if (wx === 'wind') {
+    ctx.strokeStyle = 'rgba(230,235,225,0.22)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const n = Math.round(w * h / 30000);
+    for (let i = 0; i < n; i++) {
+      const sx = (hash(i, 11) * w * 1.3 + G.time * 420 * (0.7 + hash(i, 2) * 0.6)) % (w * 1.3) - w * 0.15;
+      const sy = hash(5, i) * h + Math.sin(G.time * 2 + i) * 6;
+      ctx.moveTo(sx, sy); ctx.lineTo(sx + 26, sy);
+    }
+    ctx.stroke();
+  } else if (wx === 'drought') {
+    ctx.fillStyle = 'rgba(230,170,70,0.10)'; ctx.fillRect(0, 0, w, h);
+  }
+}
+
 // 컨베이어·분배기 위의 아이템 위치
 function itemPos(b) {
   const cx = b.x * TS + 20, cy = b.y * TS + 20;
@@ -530,7 +770,7 @@ function itemPos(b) {
 }
 
 const ROUTERS = new Set(['splitter', 'filter']);
-const GROUND_TYPES = new Set(['belt', 'fastbelt', 'shaft', 'cable']);
+const GROUND_TYPES = new Set(['belt', 'fastbelt', 'shaft', 'cable', 'pipe', 'rail']);
 
 function render(ctx, cam, view, ui) {
   const { w, h, dpr } = view;
@@ -563,7 +803,13 @@ function render(ctx, cam, view, ui) {
   ctx.strokeStyle = '#0c1012'; ctx.lineWidth = 6;
   ctx.strokeRect(-3, -3, G.W * TS + 6, G.H * TS + 6);
 
+  // 바닥
+  if (G.floor) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const v = G.floor[idx(x, y)];
+    if (v) drawFloor(ctx, v, x * TS, y * TS);
+  }
   const vis = b => b.x + 3 >= x0 && b.x <= x1 && b.y + 3 >= y0 && b.y <= y1;
+  for (const r of ruins()) if (vis(r)) drawRuin(ctx, r);
   for (const pass of [0, 1, 2]) {
     for (const b of G.list) {
       if (!vis(b)) continue;
@@ -573,10 +819,25 @@ function render(ctx, cam, view, ui) {
       } else if (pass === 1 && (b.t === 'belt' || b.t === 'fastbelt') && b.item) {
         const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1);
       } else if (pass === 2 && !ground) {
-        ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); ctx.restore();
+        ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); lvPips(ctx, b); ctx.restore();
         if (b.t === 'splitter' && b.item) drawItem(ctx, b.item, b.x * TS + 20, b.y * TS + 20, 0.8);
       }
     }
+  }
+
+  // 화차
+  for (const b of G.list) {
+    if (b.t !== 'station' || !b.path || !b.cart) continue;
+    const c = b.cart, i0 = Math.max(0, Math.min(b.path.length - 1, Math.floor(c.s))), i1 = Math.min(b.path.length - 1, i0 + 1);
+    const f = c.s - i0, p0 = b.path[i0], p1 = b.path[i1];
+    const cx = (p0[0] + (p1[0] - p0[0]) * f) * TS + 20, cy = (p0[1] + (p1[1] - p0[1]) * f) * TS + 20;
+    const horiz = p1[0] !== p0[0];
+    ctx.save(); ctx.translate(cx, cy); if (!horiz) ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-15, -9, 32, 20);
+    ctx.fillStyle = '#7a3e2a'; rr(ctx, -16, -10, 32, 20, 3); ctx.fill();
+    ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 1.5; ctx.stroke();
+    if (c.items.length) { ctx.fillStyle = '#e9b949'; ctx.fillRect(-12, -6, 24 * Math.min(1, c.items.length / 40), 12); }
+    ctx.restore();
   }
 
   // 선택 표시
@@ -612,6 +873,8 @@ function render(ctx, cam, view, ui) {
     ctx.fillText(f.txt, f.x, f.y - f.t * 26);
   }
   ctx.textAlign = 'left';
+
+  drawAtmosphere(ctx, view, cam, vis);
 }
 
 // 툴바 아이콘
