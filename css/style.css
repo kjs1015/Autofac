@@ -192,6 +192,28 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .confirm { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid #6b302a; background: #2a1715; }
 .confirm p { margin: 0; }
 
+/* 선별기 물건 고르기 */
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.pk { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border-radius: 9px; background: #11171a; border: 1px solid transparent; font-size: 11px; line-height: 1.2; }
+.pk canvas { width: 24px; height: 24px; }
+.pk.on { border-color: var(--brass); background: #241f14; }
+
+/* 저장 */
+.sh { margin: 20px 0 6px; font: 600 11px/1 var(--f-display); letter-spacing: 0.1em; color: var(--brass); text-transform: uppercase; }
+.saveinfo { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 10px 0 0; font-size: 14px; }
+.saveinfo dt { color: var(--muted); }
+.saveinfo dd { margin: 0; font-variant-numeric: tabular-nums; }
+.menu.two { grid-template-columns: 1fr 1fr; }
+.confirm input[type=file] { margin-top: 10px; max-width: 100%; color: var(--text); }
+textarea { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #0f1416; color: var(--text); font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; -webkit-user-select: text; user-select: text; }
+.tblwrap { overflow-x: auto; }
+
+/* 엔딩 */
+.ending { text-align: left; }
+.ending .ek { margin: 0; font: 700 12px/1 var(--f-display); letter-spacing: 0.2em; color: var(--brass); }
+.ending h2 { margin: 10px 0 8px !important; font-size: 26px !important; }
+.ending p { color: var(--muted); max-width: 52ch; }
+
 /* ── 토스트 ── */
 #toasts {
   position: absolute; left: 50%; transform: translateX(-50%);

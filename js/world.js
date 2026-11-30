@@ -1,11 +1,14 @@
 'use strict';
 // ── 게임 상태 · 지도 · 시뮬레이션 ─────────────────────────
 const G = {
-  W: 72, H: 72, seed: 1,
-  terrain: null, ore: null, grid: null, list: [],
-  stock: {}, delivered: {}, base: {}, gi: 0, unlocked: new Set(),
+  W: 112, H: 112, seed: 1,
+  terrain: null, ore: null, grid: null, list: [], hub: null,
+  stock: {}, delivered: {}, done: new Set(), goalBase: { id: null, base: {} },
+  unlocked: new Set(), flags: {}, settings: {},
+  created: 0, playTime: 0, savedAt: 0, rev: 0, gameId: '',
   kin: [], elec: [], dirty: true, time: 0, fx: [],
-  onGoal: null, onChange: null,
+  rate: { buckets: [], cur: {}, t: 0 },
+  onGoal: null,
 };
 
 function mulberry32(a) {
@@ -22,46 +25,7 @@ const idx = (x, y) => y * G.W + x;
 const at = (x, y) => inMap(x, y) ? G.grid[idx(x, y)] : null;
 const isWater = (x, y) => inMap(x, y) && G.terrain[idx(x, y)] === 1;
 const nearWater = (x, y) => DIRS.some(([dx, dy]) => isWater(x + dx, y + dy));
-
-// ── 지도 생성 ────────────────────────────────────────────
-function genMap(seed) {
-  const W = G.W, H = G.H, rnd = mulberry32(seed);
-  G.terrain = new Uint8Array(W * H);
-  G.ore = new Uint8Array(W * H);
-  const hub = 36;
-
-  // 본부 동쪽을 흐르는 강
-  const p1 = rnd() * 6.28, p2 = rnd() * 6.28;
-  for (let y = 0; y < H; y++) {
-    const cx = Math.round(45 + 3 * Math.sin(y / 6 + p1) + 1.4 * Math.sin(y / 2.6 + p2));
-    const w = 2 + (Math.sin(y / 4 + p2) > 0.6 ? 1 : 0);
-    for (let x = cx; x < cx + w; x++) if (inMap(x, y)) G.terrain[idx(x, y)] = 1;
-  }
-  // 연못 두 개
-  for (let k = 0; k < 2; k++) {
-    const px = 8 + Math.floor(rnd() * 20) + (k ? 0 : 40), py = 8 + Math.floor(rnd() * 56);
-    blob(px, py, 2.2 + rnd() * 1.5, rnd, (i) => { G.terrain[i] = 1; });
-  }
-  const orePatch = (x, y, r, type) => blob(x, y, r, rnd, (i) => { if (!G.terrain[i]) G.ore[i] = type; });
-
-  // 본부 근처 시작 광맥
-  orePatch(27, 30, 3.0, 1);   // 철
-  orePatch(29, 43, 2.5, 3);   // 석탄
-  orePatch(22, 37, 2.4, 2);   // 구리
-  orePatch(37, 27, 2.2, 4);   // 암반
-  // 먼 곳 광맥
-  let placed = 0, guard = 0;
-  while (placed < 22 && guard++ < 500) {
-    const x = 3 + Math.floor(rnd() * (W - 6)), y = 3 + Math.floor(rnd() * (H - 6));
-    if (Math.hypot(x - hub, y - hub) < 14) continue;
-    orePatch(x, y, 2 + rnd() * 2.6, 1 + Math.floor(rnd() * 4));
-    placed++;
-  }
-  // 본부 자리 비우기
-  for (let y = hub - 2; y <= hub + 2; y++) for (let x = hub - 2; x <= hub + 2; x++) {
-    G.ore[idx(x, y)] = 0; G.terrain[idx(x, y)] = 0;
-  }
-}
+const hubCenter = () => ({ x: (G.hub ? G.hub.x + 1.5 : G.W / 2) * TS, y: (G.hub ? G.hub.y + 1.5 : G.H / 2) * TS });
 
 function blob(cx, cy, r, rnd, fn) {
   const a1 = rnd() * 6.28, a2 = rnd() * 6.28;
@@ -75,47 +39,162 @@ function blob(cx, cy, r, rnd, fn) {
   }
 }
 
-// ── 새 게임 ──────────────────────────────────────────────
-function newGame(seed) {
-  G.seed = seed;
-  genMap(seed);
-  G.grid = new Array(G.W * G.H).fill(null);
-  G.list = [];
-  G.stock = { iron_ingot: 60, stone: 50 };
-  G.delivered = {}; G.base = {}; G.gi = 0;
-  G.unlocked = new Set(START_UNLOCK);
-  G.time = 0; G.fx = []; G.dirty = true;
-  placeHub();
+// ── 지도 생성 ────────────────────────────────────────────
+// 지도는 저장 파일에 통째로 들어간다. 생성기를 고쳐도 기존 저장에는 영향이 없다.
+// genMapV1은 첫 버전(72칸) 저장을 옮겨 올 때만 쓰므로 절대 고치지 말 것.
+function genMapV1(seed) {
+  G.W = 72; G.H = 72;
+  const W = G.W, H = G.H, rnd = mulberry32(seed);
+  G.terrain = new Uint8Array(W * H);
+  G.ore = new Uint8Array(W * H);
+  const hub = 36;
+  const p1 = rnd() * 6.28, p2 = rnd() * 6.28;
+  for (let y = 0; y < H; y++) {
+    const cx = Math.round(45 + 3 * Math.sin(y / 6 + p1) + 1.4 * Math.sin(y / 2.6 + p2));
+    const w = 2 + (Math.sin(y / 4 + p2) > 0.6 ? 1 : 0);
+    for (let x = cx; x < cx + w; x++) if (inMap(x, y)) G.terrain[idx(x, y)] = 1;
+  }
+  for (let k = 0; k < 2; k++) {
+    const px = 8 + Math.floor(rnd() * 20) + (k ? 0 : 40), py = 8 + Math.floor(rnd() * 56);
+    blob(px, py, 2.2 + rnd() * 1.5, rnd, (i) => { G.terrain[i] = 1; });
+  }
+  const orePatch = (x, y, r, type) => blob(x, y, r, rnd, (i) => { if (!G.terrain[i]) G.ore[i] = type; });
+  orePatch(27, 30, 3.0, 1); orePatch(29, 43, 2.5, 3); orePatch(22, 37, 2.4, 2); orePatch(37, 27, 2.2, 4);
+  let placed = 0, guard = 0;
+  while (placed < 22 && guard++ < 500) {
+    const x = 3 + Math.floor(rnd() * (W - 6)), y = 3 + Math.floor(rnd() * (H - 6));
+    if (Math.hypot(x - hub, y - hub) < 14) continue;
+    orePatch(x, y, 2 + rnd() * 2.6, 1 + Math.floor(rnd() * 4));
+    placed++;
+  }
+  for (let y = hub - 2; y <= hub + 2; y++) for (let x = hub - 2; x <= hub + 2; x++) {
+    G.ore[idx(x, y)] = 0; G.terrain[idx(x, y)] = 0;
+  }
+  return { hubX: 35, hubY: 35 };
 }
 
-function placeHub() {
-  const hub = makeB('hub', 35, 35, 0);
+function genMapV2(seed) {
+  G.W = 112; G.H = 112;
+  const W = G.W, H = G.H, rnd = mulberry32(seed);
+  G.terrain = new Uint8Array(W * H);
+  G.ore = new Uint8Array(W * H);
+  const hub = 56;
+  // 본부 동쪽을 흐르는 강과 서쪽의 지류
+  const p1 = rnd() * 6.28, p2 = rnd() * 6.28, p3 = rnd() * 6.28;
+  for (let y = 0; y < H; y++) {
+    const cx = Math.round(66 + 3.5 * Math.sin(y / 7 + p1) + 1.5 * Math.sin(y / 2.8 + p2));
+    const w = 2 + (Math.sin(y / 4 + p2) > 0.5 ? 1 : 0);
+    for (let x = cx; x < cx + w; x++) if (inMap(x, y)) G.terrain[idx(x, y)] = 1;
+  }
+  for (let x = 0; x < 50; x++) {
+    const cy = Math.round(18 + 3 * Math.sin(x / 6 + p3));
+    for (let y = cy; y < cy + 2; y++) if (inMap(x, y)) G.terrain[idx(x, y)] = 1;
+  }
+  for (let k = 0; k < 6; k++) {
+    const px = 6 + Math.floor(rnd() * (W - 12)), py = 6 + Math.floor(rnd() * (H - 12));
+    if (Math.hypot(px - hub, py - hub) < 12) continue;
+    blob(px, py, 2.4 + rnd() * 2.5, rnd, (i) => { G.terrain[i] = 1; });
+  }
+  const orePatch = (x, y, r, type) => blob(x, y, r, rnd, (i) => { if (!G.terrain[i]) G.ore[i] = type; });
+  // 본부 근처 시작 광맥
+  orePatch(47, 50, 3.0, 1);   // 철
+  orePatch(49, 63, 2.6, 3);   // 석탄
+  orePatch(42, 57, 2.5, 2);   // 구리
+  orePatch(57, 46, 2.3, 4);   // 암반
+  // 먼 곳일수록 큰 광맥. 종류마다 고르게 나오도록 차례로 돌린다.
+  let placed = 0, guard = 0;
+  while (placed < 64 && guard++ < 2000) {
+    const x = 4 + Math.floor(rnd() * (W - 8)), y = 4 + Math.floor(rnd() * (H - 8));
+    const dist = Math.hypot(x - hub, y - hub);
+    if (dist < 15) continue;
+    const type = [1, 2, 3, 1, 2, 4, 1, 3][placed % 8];
+    orePatch(x, y, 2.2 + rnd() * 1.6 + dist / 22, type);
+    placed++;
+  }
+  for (let y = hub - 3; y <= hub + 2; y++) for (let x = hub - 3; x <= hub + 2; x++) {
+    G.ore[idx(x, y)] = 0; G.terrain[idx(x, y)] = 0;
+  }
+  return { hubX: 55, hubY: 55 };
+}
+
+// ── 새 게임 ──────────────────────────────────────────────
+function resetState() {
+  G.grid = new Array(G.W * G.H).fill(null);
+  G.list = []; G.hub = null;
+  G.stock = {}; G.delivered = {};
+  G.done = new Set(); G.goalBase = { id: null, base: {} };
+  G.flags = {}; G.settings = {};
+  G.playTime = 0; G.time = 0; G.fx = []; G.dirty = true;
+  G.rate = { buckets: [], cur: {}, t: 0 };
+  G.rev = 0; G.savedAt = 0;
+}
+
+function newGame(seed, created) {
+  const pos = genMapV2(seed);
+  G.seed = seed;
+  resetState();
+  G.created = created || 0;
+  G.gameId = Math.random().toString(36).slice(2, 10);
+  G.stock = { iron_ingot: 60, stone: 50 };
+  placeHub(pos.hubX, pos.hubY);
+  refreshUnlocks();
+}
+
+function placeHub(hx, hy) {
+  const hub = makeB('hub', hx, hy, 0);
   hub.w = 3;
-  for (let y = 35; y < 38; y++) for (let x = 35; x < 38; x++) G.grid[idx(x, y)] = hub;
+  for (let y = hy; y < hy + 3; y++) for (let x = hx; x < hx + 3; x++) G.grid[idx(x, y)] = hub;
   G.list.push(hub);
   G.hub = hub;
 }
 
 function makeB(t, x, y, dir) {
-  return { t, x, y, dir, inv: {}, out: [], p: 0, cur: null, fuel: 0, burn: 0,
-           item: null, from: dir, rr: 0, st: 'idle', rec: 0, kn: -1, en: -1 };
+  const b = { t, x, y, dir, inv: {}, out: [], p: 0, cur: null, fuel: 0, burn: 0,
+              item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1 };
+  if (t === 'assembler') b.rec = RECIPES.asm[0].id;
+  return b;
+}
+
+// ── 목표 · 해금 ──────────────────────────────────────────
+function currentGoal() { return GOALS.find(g => !G.done.has(g.id)) || null; }
+
+function refreshUnlocks() {
+  G.unlocked = new Set(START_UNLOCK);
+  for (const g of GOALS) if (G.done.has(g.id)) g.unlock.forEach(u => G.unlocked.add(u));
+  const g = currentGoal();
+  if (g && G.goalBase.id !== g.id) G.goalBase = { id: g.id, base: Object.assign({}, G.delivered) };
+}
+
+function goalProgress() {
+  const g = currentGoal();
+  if (!g) return null;
+  const base = G.goalBase.base || {};
+  return Object.entries(g.need).map(([k, n]) => ({
+    k, n, have: Math.max(0, Math.min(n, (G.delivered[k] || 0) - (base[k] || 0))),
+  }));
+}
+
+function checkGoal() {
+  const p = goalProgress();
+  if (!p || !p.every(e => e.have >= e.n)) return;
+  const g = currentGoal();
+  G.done.add(g.id);
+  refreshUnlocks();
+  if (g.ending) G.flags.endingAt = Date.now();
+  if (G.onGoal) G.onGoal(g);
 }
 
 // ── 건설 / 철거 ──────────────────────────────────────────
-function costText(cost) {
-  return Object.entries(cost).map(([k, n]) => `${ITEMS[k].n} ${n}`).join(', ');
-}
-
 function canPlace(t, x, y) {
   if (!inMap(x, y)) return '지도 밖이에요';
   const i = idx(x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
   if (G.terrain[i] === 1) return '물 위에는 지을 수 없어요';
   if (G.grid[i]) return '이미 건물이 있어요';
-  if (t === 'drill' && !G.ore[i]) return '드릴은 광맥 위에 놓아야 해요';
+  if ((t === 'drill' || t === 'edrill') && !G.ore[i]) return '드릴은 광맥 위에 놓아야 해요';
   if (t === 'waterwheel' && !nearWater(x, y)) return '물레바퀴는 물 바로 옆에 놓아야 해요';
   const c = BUILD[t].cost;
-  for (const k in c) if ((G.stock[k] || 0) < c[k]) return `재료 부족: ${ITEMS[k].n} ${c[k]}개 필요`;
+  for (const k in c) if ((G.stock[k] || 0) < c[k]) return `재료 부족: ${itemName(k)} ${c[k]}개 필요`;
   return null;
 }
 
@@ -131,7 +210,7 @@ function build(t, x, y, dir) {
   return null;
 }
 
-function refund(item, n) { G.stock[item] = (G.stock[item] || 0) + n; }
+function refund(item, n) { if (n > 0) G.stock[item] = (G.stock[item] || 0) + n; }
 
 function demolish(x, y) {
   const b = at(x, y);
@@ -151,8 +230,7 @@ function demolish(x, y) {
 
 // ── 동력망 계산 ──────────────────────────────────────────
 function kinSide(b, d) {
-  const def = BUILD[b.t];
-  if (!def.kin) return false;
+  if (!BUILD[b.t].kin) return false;
   if (b.t === 'shaft') return (d & 1) === (b.dir & 1);
   return true;
 }
@@ -188,6 +266,7 @@ function flood(start, key, nets, side, extra) {
 const kinNet = b => G.kin[b.kn];
 const elecNet = b => G.elec[b.en];
 const kinOk = b => { const n = kinNet(b); return !!(n && n.ok); };
+const elecRatio = b => { const n = elecNet(b); return n ? n.ratio : 0; };
 
 function capOf(b) {
   if (b.t === 'waterwheel') return b.water ? BUILD.waterwheel.cap : 0;
@@ -196,15 +275,20 @@ function capOf(b) {
 }
 
 // ── 아이템 이동 ──────────────────────────────────────────
+function recipeList(b) {
+  const def = BUILD[b.t];
+  if (!def.recipes) return [];
+  return def.choose ? [recipeById(def.recipes, b.rec)] : RECIPES[def.recipes];
+}
+
 function acceptsItem(b, item) {
   const def = BUILD[b.t];
-  if (def.fuel && item === 'coal' && b.t !== 'efurnace') {
+  if (def.store) return b.out.length < def.store ? 'store' : false;
+  if (def.fuel && item === 'coal') {
     if (b.fuel < 8) return 'fuel';
-    if (b.t !== 'furnace') return false;
+    if (!def.recipes) return false;
   }
-  if (!def.recipes) return false;
-  const list = def.choose ? [RECIPES[def.recipes][b.rec]] : RECIPES[def.recipes];
-  for (const r of list) {
+  for (const r of recipeList(b)) {
     if (r.in[item]) {
       const cap = Math.max(r.in[item] * 2, 4);
       return (b.inv[item] || 0) < cap ? 'inv' : false;
@@ -219,7 +303,7 @@ function insert(t, item, fromDir) {
     case 'belt': case 'fastbelt':
       if (t.item || t.dir === opp(fromDir)) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
-    case 'splitter':
+    case 'splitter': case 'filter':
       if (t.item) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
     case 'hub':
@@ -228,6 +312,7 @@ function insert(t, item, fromDir) {
       const how = acceptsItem(t, item);
       if (how === 'fuel') { t.fuel++; return true; }
       if (how === 'inv') { t.inv[item] = (t.inv[item] || 0) + 1; return true; }
+      if (how === 'store') { t.out.push(item); return true; }
       return false;
     }
   }
@@ -241,26 +326,16 @@ function pushOut(b, item) {
 function deliver(item) {
   G.stock[item] = (G.stock[item] || 0) + 1;
   G.delivered[item] = (G.delivered[item] || 0) + 1;
+  G.rate.cur[item] = (G.rate.cur[item] || 0) + 1;
   checkGoal();
 }
 
-// ── 목표 ─────────────────────────────────────────────────
-function goalProgress() {
-  const g = GOALS[G.gi];
-  if (!g) return null;
-  return Object.entries(g.need).map(([k, n]) => ({
-    k, n, have: Math.min(n, (G.delivered[k] || 0) - (G.base[k] || 0)),
-  }));
-}
-
-function checkGoal() {
-  const p = goalProgress();
-  if (!p || !p.every(e => e.have >= e.n)) return;
-  const g = GOALS[G.gi];
-  g.unlock.forEach(u => G.unlocked.add(u));
-  G.gi++;
-  G.base = Object.assign({}, G.delivered);
-  if (G.onGoal) G.onGoal(g);
+// 최근 1분 동안의 분당 납품량
+function ratePerMin(item) {
+  let n = G.rate.cur[item] || 0;
+  for (const b of G.rate.buckets) n += b[item] || 0;
+  const span = G.rate.buckets.length * 10 + G.rate.t;
+  return span > 5 ? n * 60 / span : 0;
 }
 
 // ── 수동 작업 (막혔을 때 탈출구) ──────────────────────────
@@ -268,7 +343,7 @@ function manualMine(x, y) {
   const o = G.ore[idx(x, y)];
   if (!o || at(x, y)) return null;
   refund(ORE_ITEM[o], 1);
-  G.fx.push({ x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `+1 ${ITEMS[ORE_ITEM[o]].n}`, t: 0 });
+  G.fx.push({ x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `+1 ${itemName(ORE_ITEM[o])}`, t: 0 });
   return ORE_ITEM[o];
 }
 
@@ -281,9 +356,7 @@ function manualSmelt(ore, ingot) {
 
 // ── 시뮬레이션 한 틱 ─────────────────────────────────────
 function findRecipe(b) {
-  const def = BUILD[b.t];
-  const list = def.choose ? [RECIPES[def.recipes][b.rec]] : RECIPES[def.recipes];
-  for (const r of list) {
+  for (const r of recipeList(b)) {
     let ok = true;
     for (const k in r.in) if ((b.inv[k] || 0) < r.in[k]) { ok = false; break; }
     if (ok) return r;
@@ -299,7 +372,8 @@ function machineTick(b, dt, speed) {
     const r = findRecipe(b);
     if (!r) { b.st = 'idle'; return; }
     for (const k in r.in) b.inv[k] -= r.in[k];
-    b.cur = r; b.p = 0;
+    b.cur = { in: r.in, out: r.out, t: r.t };
+    b.p = 0;
   }
   if (b.t === 'furnace') {
     if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += def.fuel; }
@@ -316,12 +390,12 @@ function machineTick(b, dt, speed) {
   }
 }
 
-function drillTick(b, dt) {
+function drillTick(b, dt, speed) {
   if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
   if (b.out.length >= 3) { b.st = 'full'; return; }
-  if (!kinOk(b)) { b.st = 'nopower'; return; }
+  if (speed <= 0) { b.st = 'nopower'; return; }
   b.st = 'work';
-  b.p += dt / 2;
+  b.p += dt * speed * BUILD[b.t].rate;
   if (b.p >= 1) { b.p -= 1; b.out.push(ORE_ITEM[G.ore[idx(b.x, b.y)]]); }
 }
 
@@ -333,8 +407,32 @@ function burnerTick(b, dt, active) {
   b.st = b.burn > 0 ? 'work' : (b.fuel > 0 ? 'idle' : 'nofuel');
 }
 
+function routeTick(b, dt) {
+  if (!b.item) return;
+  b.p += dt * 4;
+  if (b.p < 1) return;
+  b.p = 1;
+  const back = opp(b.from);
+  let order;
+  if (b.t === 'filter') {
+    order = (b.fi && b.item === b.fi) || !b.fi ? [b.dir] : (b.rr & 1 ? [(b.dir + 3) & 3, (b.dir + 1) & 3] : [(b.dir + 1) & 3, (b.dir + 3) & 3]);
+  } else {
+    order = [0, 1, 2, 3].map(k => (b.rr + k) & 3);
+  }
+  for (const d of order) {
+    if (d === back) continue;
+    const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+    if (nb && insert(nb, b.item, d)) {
+      b.item = null; b.p = 0;
+      b.rr = b.t === 'filter' ? b.rr + 1 : (d + 1) & 3;
+      return;
+    }
+  }
+}
+
 function tick(dt) {
   G.time += dt;
+  G.playTime += dt;
   if (G.dirty) rebuildNets();
 
   for (const n of G.kin) {
@@ -365,86 +463,29 @@ function tick(dt) {
           }
         }
         break;
-      case 'splitter':
-        if (b.item) {
-          b.p += dt * 4;
-          if (b.p >= 1) {
-            b.p = 1;
-            for (let k = 0; k < 4; k++) {
-              const d = (b.rr + k) & 3;
-              if (d === opp(b.from)) continue;
-              const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
-              if (nb && insert(nb, b.item, d)) { b.item = null; b.p = 0; b.rr = (d + 1) & 3; break; }
-            }
-          }
-        }
+      case 'splitter': case 'filter': routeTick(b, dt); break;
+      case 'chest':
+        if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
         break;
-      case 'drill': drillTick(b, dt); break;
+      case 'drill': drillTick(b, dt, kinOk(b) ? 1 : 0); break;
+      case 'edrill': drillTick(b, dt, elecRatio(b)); break;
       case 'crusher': case 'press': machineTick(b, dt, kinOk(b) ? 1 : 0); break;
       case 'furnace': machineTick(b, dt, 1); break;
-      case 'efurnace': case 'assembler': {
-        const n = elecNet(b);
-        machineTick(b, dt, n ? n.ratio : 0);
-        break;
-      }
+      case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;
       case 'steam': { const n = kinNet(b); burnerTick(b, dt, !!(n && n.load > 0)); break; }
       case 'coalgen': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'dynamo': b.st = kinOk(b) ? 'work' : 'nopower'; break;
     }
   }
 
+  // 납품 속도 집계 (10초 칸 6개)
+  G.rate.t += dt;
+  if (G.rate.t >= 10) {
+    G.rate.buckets.push(G.rate.cur);
+    if (G.rate.buckets.length > 6) G.rate.buckets.shift();
+    G.rate.cur = {}; G.rate.t = 0;
+  }
+
   for (const f of G.fx) f.t += dt;
   if (G.fx.length) G.fx = G.fx.filter(f => f.t < 1.2);
-}
-
-// ── 저장 / 불러오기 ──────────────────────────────────────
-const SAVE_KEY = 'autofac-save-v1';
-
-function serialize() {
-  return {
-    v: 1, seed: G.seed, gi: G.gi, stock: G.stock, delivered: G.delivered, base: G.base,
-    unlocked: [...G.unlocked],
-    b: G.list.filter(b => b.t !== 'hub').map(b => {
-      const o = { t: b.t, x: b.x, y: b.y, d: b.dir };
-      if (b.item) { o.it = b.item; o.f = b.from; }
-      if (Object.keys(b.inv).some(k => b.inv[k])) o.inv = b.inv;
-      if (b.out.length) o.out = b.out;
-      if (b.fuel) o.fu = b.fuel;
-      if (b.burn) o.bu = b.burn;
-      if (b.rec) o.r = b.rec;
-      if (b.cur) { o.c = b.cur.in; }
-      return o;
-    }),
-  };
-}
-
-function deserialize(s) {
-  if (!s || s.v !== 1) return false;
-  newGame(s.seed);
-  G.gi = s.gi || 0;
-  G.stock = s.stock || {}; G.delivered = s.delivered || {}; G.base = s.base || {};
-  G.unlocked = new Set(s.unlocked || START_UNLOCK);
-  for (const o of s.b || []) {
-    if (!BUILD[o.t] || !inMap(o.x, o.y) || at(o.x, o.y)) continue;
-    const b = makeB(o.t, o.x, o.y, o.d || 0);
-    if (o.it) { b.item = o.it; b.from = o.f ?? b.dir; b.p = 0.5; }
-    if (o.inv) b.inv = o.inv;
-    if (o.out) b.out = o.out;
-    b.fuel = o.fu || 0; b.burn = o.bu || 0; b.rec = o.r || 0;
-    if (o.c) for (const k in o.c) b.inv[k] = (b.inv[k] || 0) + o.c[k];   // 진행 중이던 재료는 되돌려 넣기
-    G.grid[idx(o.x, o.y)] = b;
-    G.list.push(b);
-  }
-  G.dirty = true;
-  return true;
-}
-
-function saveGame() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); return true; } catch (e) { return false; }
-}
-function loadGame() {
-  try { const raw = localStorage.getItem(SAVE_KEY); return raw ? deserialize(JSON.parse(raw)) : false; } catch (e) { return false; }
-}
-function clearSave() {
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 저장소를 못 쓰는 환경 */ }
 }

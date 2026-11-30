@@ -7,7 +7,7 @@ const UI = {
   sel: null,
   hover: null,
 };
-const cam = { x: 36.5 * TS, y: 36.5 * TS, z: 1 };
+const cam = { x: 56.5 * TS, y: 56.5 * TS, z: 1 };
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -34,7 +34,7 @@ function screenToTile(cv, sx, sy) {
 }
 function clampCam(cv) {
   const r = cv.getBoundingClientRect();
-  const minZ = Math.max(0.3, Math.min(r.width, r.height) / (G.W * TS) * 0.9);
+  const minZ = Math.max(0.22, Math.min(r.width, r.height) / (G.W * TS) * 0.9);
   cam.z = Math.max(minZ, Math.min(2.4, cam.z));
   cam.x = Math.max(0, Math.min(G.W * TS, cam.x));
   cam.y = Math.max(0, Math.min(G.H * TS, cam.y));
@@ -239,7 +239,7 @@ function renderBuildList() {
     btn.className = 'bbtn' + (locked ? ' locked' : '') + (UI.tool === k ? ' on' : '');
     btn.dataset.b = k;
     btn.innerHTML = `<canvas></canvas><span class="bn">${esc(def.n)}</span>
-      <span class="bc">${locked ? '잠김' : Object.entries(def.cost).map(([i, n]) => `<i data-i="${i}" data-n="${n}">${esc(ITEMS[i].n)} ${n}</i>`).join('')}</span>`;
+      <span class="bc">${locked ? '잠김' : Object.entries(def.cost).map(([i, n]) => `<i data-i="${i}" data-n="${n}">${esc(itemName(i))} ${n}</i>`).join('')}</span>`;
     list.appendChild(btn);
     drawIcon(btn.querySelector('canvas'), k);
   }
@@ -254,14 +254,16 @@ function refreshAffordable() {
 
 // ── 목표 카드 ────────────────────────────────────────────
 function renderGoal() {
-  const g = GOALS[G.gi], el = $('#goalCard');
+  const g = currentGoal(), el = $('#goalCard');
+  let html;
   if (!g) {
-    el.innerHTML = `<span class="gk">모든 목표 완료</span><span class="gt">자유롭게 공장을 키워 보세요</span>`;
-    return;
+    html = `<span class="gk">엔딩 달성</span><span class="gt">자유롭게 공장을 키워 보세요</span>`;
+  } else {
+    const p = goalProgress();
+    const n = GOALS.indexOf(g) + 1;
+    html = `<span class="gk">목표 ${n} / ${GOALS.length}</span><span class="gt">${esc(g.t)}</span>` +
+      p.map(e => `<span class="gp"><span class="gl">${esc(itemName(e.k))}</span><span class="bar"><b style="width:${(e.have / e.n * 100).toFixed(1)}%"></b></span><span class="gn">${e.have}/${e.n}</span></span>`).join('');
   }
-  const p = goalProgress();
-  const html = `<span class="gk">목표 ${G.gi + 1} / ${GOALS.length}</span><span class="gt">${esc(g.t)}</span>` +
-    p.map(e => `<span class="gp"><span class="gl">${esc(ITEMS[e.k].n)}</span><span class="bar"><b style="width:${(e.have / e.n * 100).toFixed(1)}%"></b></span><span class="gn">${e.have}/${e.n}</span></span>`).join('');
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 
@@ -271,16 +273,23 @@ const ST_TEXT = { work: '가동 중', idle: '재료를 기다리는 중', nopowe
 function openInspect(b) {
   UI.sel = b;
   $('#inspect').hidden = false;
+  $('#inspect')._h = '';
   renderInspect();
 }
 function closeInspect() { UI.sel = null; $('#inspect').hidden = true; $('#inspect')._h = ''; }
 
+function itemChip(k, n) {
+  return `<span class="chip"><canvas data-item="${esc(k)}"></canvas>${esc(itemName(k))}${n !== undefined ? ` <b>${n}</b>` : ''}</span>`;
+}
 function chips(obj) {
   const e = Object.entries(obj).filter(([, n]) => n > 0);
   if (!e.length) return '<span class="none">비어 있음</span>';
-  return e.map(([k, n]) => `<span class="chip"><canvas data-item="${k}"></canvas>${esc(ITEMS[k].n)} <b>${n}</b></span>`).join('');
+  return e.map(([k, n]) => itemChip(k, n)).join('');
 }
 function countList(arr) { const o = {}; arr.forEach(i => o[i] = (o[i] || 0) + 1); return o; }
+const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(' + ')} → ${Object.entries(r.out).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(', ')}`;
+const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox']);
+const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo']);
 
 function renderInspect() {
   const b = UI.sel;
@@ -294,10 +303,11 @@ function renderInspect() {
       <h3>손으로 녹이기</h3><p class="desc">광석 2개로 주괴 1개를 만듭니다. 막혔을 때 쓰세요.</p>
       <div class="row"><button class="act" data-act="smelt-iron">철광석 2 → 철 주괴</button><button class="act" data-act="smelt-copper">구리광석 2 → 구리 주괴</button></div>`;
   } else {
-    if (['drill', 'crusher', 'press', 'furnace', 'efurnace', 'assembler', 'steam', 'coalgen', 'dynamo'].includes(b.t)) {
-      h += `<div class="status st-${b.st}"><i></i>${ST_TEXT[b.st] || ''}</div>`;
+    if (HAS_STATUS.has(b.t)) h += `<div class="status st-${b.st}"><i></i>${ST_TEXT[b.st] || ''}</div>`;
+    if (b.t === 'drill' || b.t === 'edrill') {
+      const o = G.ore[idx(b.x, b.y)];
+      h += `<p class="kv">광맥 <b>${ORE_NAME[o]}</b> → ${esc(itemName(ORE_ITEM[o]))} · 분당 ${Math.round(BUILD[b.t].rate * 60)}개</p>`;
     }
-    if (b.t === 'drill') h += `<p class="kv">광맥 <b>${ORE_NAME[G.ore[idx(b.x, b.y)]]}</b> → ${ITEMS[ORE_ITEM[G.ore[idx(b.x, b.y)]]].n}</p>`;
     const kn = kinNet(b);
     if (kn) {
       const pct = kn.cap ? Math.min(100, kn.load / kn.cap * 100) : 100;
@@ -307,36 +317,45 @@ function renderInspect() {
     }
     const en = elecNet(b);
     if (en) {
-      const pct = en.use ? Math.min(100, en.use ? en.gen / en.use * 100 : 100) : 100;
+      const pct = en.use ? Math.min(100, en.gen / en.use * 100) : 100;
       h += `<h3>전력망</h3>
         <div class="meter elec ${en.ratio < 1 ? 'bad' : ''}"><b style="width:${pct}%"></b></div>
         <p class="kv">생산 <b>${en.gen}kW</b> / 소비 <b>${en.use}kW</b> · 효율 ${(en.ratio * 100).toFixed(0)}%</p>`;
     }
     if (b.t === 'waterwheel' && !b.water) h += `<p class="kv"><em>물에 닿아 있지 않아요</em></p>`;
     if (def.choose) {
-      h += `<h3>레시피</h3><div class="recipes">` + RECIPES.asm.map((r, i) =>
-        `<button class="rec ${i === b.rec ? 'on' : ''}" data-act="rec" data-i="${i}">
-          <span class="ro"><canvas data-item="${Object.keys(r.out)[0]}" data-s="26"></canvas>${esc(ITEMS[Object.keys(r.out)[0]].n)}${r.out[Object.keys(r.out)[0]] > 1 ? ' ×' + r.out[Object.keys(r.out)[0]] : ''}</span>
-          <span class="ri">${Object.entries(r.in).map(([k, n]) => `${esc(ITEMS[k].n)} ${n}`).join(' + ')} · ${r.t}초</span></button>`).join('') + `</div>`;
+      h += `<h3>레시피</h3><div class="recipes">` + RECIPES[def.recipes].map(r => {
+        const ok = Object.keys(r.out)[0];
+        return `<button class="rec ${r.id === b.rec ? 'on' : ''}" data-act="rec" data-id="${r.id}">
+          <span class="ro"><canvas data-item="${ok}" data-s="26"></canvas>${esc(itemName(ok))}${r.out[ok] > 1 ? ' ×' + r.out[ok] : ''}</span>
+          <span class="ri">${Object.entries(r.in).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(' + ')} · ${r.t}초</span></button>`;
+      }).join('') + `</div>`;
     } else if (def.recipes) {
-      h += `<h3>만들 수 있는 것</h3><ul class="rl">` + RECIPES[def.recipes].map(r =>
-        `<li>${Object.entries(r.in).map(([k, n]) => `${esc(ITEMS[k].n)} ${n}`).join(' + ')} → ${Object.entries(r.out).map(([k, n]) => `${esc(ITEMS[k].n)} ${n}`).join(', ')}</li>`).join('') + `</ul>`;
+      h += `<h3>만들 수 있는 것</h3><ul class="rl">` + RECIPES[def.recipes].map(r => `<li>${recipeText(r)}</li>`).join('') + `</ul>`;
+    }
+    if (def.pick) {
+      h += `<h3>화살표 쪽으로 보낼 물건</h3><div class="picks">` +
+        ITEM_ORDER.map(k => `<button class="pk ${b.fi === k ? 'on' : ''}" data-act="pick" data-id="${k}" aria-label="${esc(itemName(k))}"><canvas data-item="${k}" data-s="24"></canvas><span>${esc(itemName(k))}</span></button>`).join('') +
+        `</div><p class="kv">${b.fi ? `${esc(itemName(b.fi))}만 앞으로, 나머지는 양옆으로` : '고른 물건이 없으면 모두 앞으로 보냅니다'}</p>`;
     }
     if (def.recipes || def.fuel) {
       h += `<h3>내부</h3><div class="chips">${chips(b.inv)}</div>`;
       if (def.fuel) h += `<p class="kv">석탄 <b>${b.fuel}</b>개 · 남은 연소 ${b.burn.toFixed(1)}초</p>`;
-      if (b.out.length) h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
     }
-    if (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter') {
-      h += `<p class="kv">운반 중: ${b.item ? esc(ITEMS[b.item].n) : '없음'}</p>`;
+    if (def.store) h += `<h3>보관 중 (${b.out.length}/${def.store})</h3><div class="chips">${chips(countList(b.out))}</div>`;
+    else if (b.out.length) h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
+    if (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter' || b.t === 'filter') {
+      h += `<p class="kv">운반 중: ${b.item ? esc(itemName(b.item)) : '없음'}</p>`;
     }
-    h += `<div class="row">${b.t !== 'cable' && b.t !== 'splitter' && b.t !== 'windmill' && b.t !== 'waterwheel' && b.t !== 'gearbox' ? `<button class="act" data-act="rot">회전 ${ARROWS[b.dir]}</button>` : ''}
+    h += `<div class="row">${!NO_ROTATE.has(b.t) ? `<button class="act" data-act="rot">회전 ${ARROWS[b.dir]}</button>` : ''}
       <button class="act danger" data-act="del">철거</button></div>`;
   }
   const el = $('#inspect');
   if (el._h === h) return;
   el._h = h;
+  const sc = el.scrollTop;
   el.innerHTML = h;
+  el.scrollTop = sc;
   el.querySelectorAll('canvas[data-item]').forEach(c => drawItemIcon(c, c.dataset.item, +(c.dataset.s || 18)));
 }
 
@@ -350,40 +369,64 @@ function setupInspect() {
       case 'rot': b.dir = (b.dir + 1) & 3; G.dirty = true; renderInspect(); break;
       case 'del': demolish(b.x, b.y); closeInspect(); refreshAffordable(); break;
       case 'rec': {
-        const i = +a.dataset.i;
-        if (i !== b.rec) {
+        const id = a.dataset.id;
+        if (id !== b.rec) {
           for (const k in b.inv) refund(k, b.inv[k]);
           if (b.cur) for (const k in b.cur.in) refund(k, b.cur.in[k]);
-          b.inv = {}; b.cur = null; b.p = 0; b.rec = i;
+          b.inv = {}; b.cur = null; b.p = 0; b.rec = id;
         }
         renderInspect(); break;
       }
+      case 'pick': b.fi = b.fi === a.dataset.id ? null : a.dataset.id; renderInspect(); break;
       case 'smelt-iron': if (!manualSmelt('iron_ore', 'iron_ingot')) toast('철광석이 2개 필요해요. 광맥을 눌러 캐세요.', 'bad'); renderInspect(); refreshAffordable(); break;
       case 'smelt-copper': if (!manualSmelt('copper_ore', 'copper_ingot')) toast('구리광석이 2개 필요해요. 광맥을 눌러 캐세요.', 'bad'); renderInspect(); refreshAffordable(); break;
     }
   });
 }
 
-// ── 시트 (창고 · 도움말 · 메뉴) ──────────────────────────
-function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').hidden = false;
-  $('#sheetBody').querySelectorAll('canvas[data-item]').forEach(c => drawItemIcon(c, c.dataset.item, 18)); }
-function closeSheet() { $('#sheet').hidden = true; }
+// ── 시트 (창고 · 목표 · 도움말 · 메뉴) ───────────────────
+let sheetKind = '';
+function openSheet(html, kind) {
+  sheetKind = kind || '';
+  $('#sheetBody').innerHTML = html;
+  $('#sheet').hidden = false;
+  $('#sheetBody').querySelectorAll('canvas[data-item]').forEach(c => drawItemIcon(c, c.dataset.item, 18));
+}
+function closeSheet() { $('#sheet').hidden = true; sheetKind = ''; }
+
+function fmtTime(sec) {
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  return h ? `${h}시간 ${m}분` : `${m}분`;
+}
+function fmtAgo(ms) {
+  if (!ms) return '아직 없음';
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 10) return '방금';
+  if (s < 60) return `${s}초 전`;
+  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+  return new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 
 function stockSheet() {
-  const rows = ITEM_ORDER.filter(k => G.stock[k] || G.delivered[k]).map(k =>
-    `<tr><td><canvas data-item="${k}"></canvas>${esc(ITEMS[k].n)}</td><td>${G.stock[k] || 0}</td><td>${G.delivered[k] || 0}</td></tr>`).join('');
-  openSheet(`<h2>창고</h2><p class="desc">건물을 지을 때 이 재료를 씁니다. 철거하면 재료를 모두 돌려받아요.</p>
-    <table class="tbl"><thead><tr><th>아이템</th><th>보유</th><th>누적 납품</th></tr></thead><tbody>${rows || '<tr><td colspan="3">비어 있음</td></tr>'}</tbody></table>`);
+  const rows = ITEM_ORDER.concat(Object.keys(G.stock).filter(k => !ITEMS[k]))
+    .filter(k => G.stock[k] || G.delivered[k]).map(k => {
+      const r = ratePerMin(k);
+      return `<tr><td><canvas data-item="${esc(k)}"></canvas>${esc(itemName(k))}</td><td>${G.stock[k] || 0}</td><td>${G.delivered[k] || 0}</td><td>${r ? r.toFixed(r < 10 ? 1 : 0) : '·'}</td></tr>`;
+    }).join('');
+  openSheet(`<h2>창고</h2><p class="desc">건물을 지을 때 이 재료를 씁니다. 철거하면 재료를 모두 돌려받아요. 분당 납품은 최근 1분 기준입니다.</p>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>아이템</th><th>보유</th><th>누적 납품</th><th>분당 납품</th></tr></thead><tbody>${rows || '<tr><td colspan="4">비어 있음</td></tr>'}</tbody></table></div>`, 'stock');
 }
 
 function goalSheet() {
+  const cur = currentGoal();
   const list = GOALS.map((g, i) => {
-    const state = i < G.gi ? 'done' : i === G.gi ? 'now' : 'later';
+    const state = G.done.has(g.id) ? 'done' : g === cur ? 'now' : 'later';
     const unlock = g.unlock.length ? `<p class="un">해금: ${g.unlock.map(u => esc(BUILD[u].n)).join(', ')}</p>` : '';
-    const need = Object.entries(g.need).map(([k, n]) => `${esc(ITEMS[k].n)} ${n}`).join(' · ');
-    return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(g.t)}</b><p>${esc(g.d)}</p><p class="need">납품: ${need}</p>${unlock}</div></li>`;
+    const need = Object.entries(g.need).map(([k, n]) => `${esc(itemName(k))} ${n.toLocaleString()}`).join(' · ');
+    return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(g.t)}${g.ending ? ' · 엔딩' : ''}</b><p>${esc(g.d)}</p><p class="need">납품: ${need}</p>${unlock}</div></li>`;
   }).join('');
-  openSheet(`<h2>목표</h2><ol class="goals">${list}</ol>`);
+  openSheet(`<h2>목표</h2><p class="desc">플레이 시간 ${fmtTime(G.playTime)}. 하루 한 시간쯤 하면 2~3주 만에 엔딩을 보도록 맞췄어요.</p><ol class="goals">${list}</ol>`, 'goals');
 }
 
 function helpSheet() {
@@ -396,20 +439,66 @@ function helpSheet() {
     <li><b>납품.</b> 만든 물건을 본부로 보내면 창고에 쌓이고 목표가 올라갑니다. 목표를 달성하면 새 건물이 열립니다.</li>
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
+    <li><b>선별기와 창고 상자.</b> 섞인 컨베이어는 <i>선별기</i>로 나누고, 생산이 들쭉날쭉한 곳에는 <i>창고 상자</i>를 끼워 두세요.</li>
   </ol>
-  <p class="desc">조작: 한 손가락으로 끌어 이동, 두 손가락으로 확대. 키보드는 R 회전, X 철거, Esc 취소. 진행 상황은 이 기기에 자동 저장됩니다.</p>`);
+  <p class="desc">조작: 한 손가락으로 끌어 이동, 두 손가락으로 확대. 키보드는 R 회전, X 철거, Esc 취소. 진행 상황은 자동 저장됩니다(메뉴 → 저장).</p>`, 'help');
+}
+
+const CLOUD_TEXT = {
+  off: '이 화면에서는 쓸 수 없어요 (claude.ai에서 열면 켜져요)',
+  connecting: '연결하는 중…', ready: '연결됨', saved: '저장됨',
+  error: '지금은 연결할 수 없어요. 잠시 후 다시 시도합니다.',
+};
+function saveSection() {
+  return `<h3 class="sh">저장</h3>
+    <dl class="saveinfo">
+      <dt>이 기기</dt><dd>${fmtAgo(G.savedAt)}</dd>
+      <dt>클라우드</dt><dd>${esc(CLOUD_TEXT[Cloud.state] || '')}${Cloud.lastAt ? ` · ${fmtAgo(Cloud.lastAt)}` : ''}</dd>
+      <dt>플레이 시간</dt><dd>${fmtTime(G.playTime)}</dd>
+    </dl>
+    <p class="desc">이 기기에는 10초마다, 클라우드(내 claude.ai 계정)에는 1분마다 저장합니다. 다른 기기에서 열어도 이어서 할 수 있어요. 혹시 모르니 가끔 백업 파일도 받아 두세요.</p>
+    <div class="menu two">
+      <button class="act" data-m="save">지금 저장</button>
+      <button class="act" data-m="backup">백업 파일 받기</button>
+      <button class="act" data-m="copycode">저장 코드 복사</button>
+      <button class="act" data-m="import">백업 불러오기…</button>
+    </div>
+    <div class="confirm" id="importBox" hidden>
+      <p>백업 파일을 고르거나 저장 코드를 붙여 넣으세요. 지금 진행은 덮어써집니다.</p>
+      <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain">
+      <textarea id="importText" rows="3" placeholder="저장 코드 붙여넣기 (AFG1: 로 시작)"></textarea>
+      <div class="row"><button class="act danger" data-m="import-yes">불러오기</button><button class="act" data-m="import-no">취소</button></div>
+    </div>
+    <textarea id="codeOut" rows="3" readonly hidden></textarea>`;
 }
 
 function menuSheet() {
   openSheet(`<h2>메뉴</h2>
     <div class="menu">
       <button class="act" data-m="help">공장 짓는 법</button>
-      <button class="act" data-m="save">지금 저장</button>
       <button class="act" data-m="center">본부로 이동</button>
-      <button class="act danger" data-m="reset">새 게임 시작…</button>
     </div>
+    ${saveSection()}
+    <h3 class="sh">새 게임</h3>
+    <div class="menu"><button class="act danger" data-m="reset">새 게임 시작…</button></div>
     <div class="confirm" id="resetConfirm" hidden>
-      <p>지금까지 지은 공장이 모두 사라집니다. 정말 새로 시작할까요?</p>
+      <p>지금까지 지은 공장이 모두 사라지고, 클라우드 저장도 새 게임으로 바뀝니다. 정말 새로 시작할까요?</p>
       <div class="row"><button class="act danger" data-m="reset-yes">새로 시작</button><button class="act" data-m="reset-no">취소</button></div>
-    </div>`);
+    </div>`, 'menu');
+}
+
+function endingSheet() {
+  const total = Object.values(G.delivered).reduce((a, b) => a + b, 0);
+  const machines = G.list.filter(b => b.t !== 'hub').length;
+  openSheet(`<div class="ending">
+    <p class="ek">AUTOFAC · 자동화 완료</p>
+    <h2>공장이 스스로 돌아갑니다</h2>
+    <p>자동화 코어 ${GOALS[GOALS.length - 1].need.core}개가 본부에 모였습니다. 이제 이 공장은 당신 없이도 굴러갑니다.</p>
+    <dl class="saveinfo">
+      <dt>플레이 시간</dt><dd>${fmtTime(G.playTime)}</dd>
+      <dt>누적 납품</dt><dd>${total.toLocaleString()}개</dd>
+      <dt>세운 건물</dt><dd>${machines.toLocaleString()}채</dd>
+    </dl>
+    <div class="row"><button class="act" data-close>계속 공장 키우기</button></div>
+  </div>`, 'ending');
 }

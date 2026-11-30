@@ -126,6 +126,24 @@ function drawItem(ctx, item, x, y, s) {
       ctx.fillStyle = it.c; rr(ctx, -8, -6, 13, 12, 3); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#cf743c'; ctx.fillRect(-5, -6, 2, 12); ctx.fillRect(-1, -6, 2, 12);
       break;
+    case 'beam':
+      ctx.fillRect(-8, -6, 16, 3); ctx.fillRect(-8, 3, 16, 3); ctx.fillRect(-1.5, -6, 3, 12);
+      ctx.strokeRect(-8, -6, 16, 12);
+      break;
+    case 'cell':
+      ctx.fillStyle = '#2d3236'; rr(ctx, -5, -8, 10, 16, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = it.c; ctx.fillRect(-5, -2, 10, 10);
+      ctx.fillStyle = '#c9ced4'; ctx.fillRect(-2, -10, 4, 2);
+      break;
+    case 'arm':
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#3a3f44'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-6, 7); ctx.lineTo(-2, -3); ctx.lineTo(6, -5); ctx.stroke();
+      ctx.strokeStyle = it.c; ctx.lineWidth = 3; ctx.stroke();
+      ctx.lineCap = 'butt';
+      ctx.fillStyle = '#c9ced4'; ctx.beginPath(); ctx.arc(-2, -3, 2.2, 0, 7); ctx.fill();
+      ctx.fillRect(-9, 6, 7, 3);
+      break;
     case 'core':
       ctx.shadowColor = '#f2c14e'; ctx.shadowBlur = 8;
       ctx.beginPath();
@@ -366,7 +384,7 @@ function drawBuilding(ctx, b, icon) {
       casing(ctx, '#3e4f5a', '#1f282e');
       rivets(ctx);
       ctx.fillStyle = '#26323a'; ctx.fillRect(8, 8, 24, 22);
-      const r = RECIPES.asm[b.rec || 0];
+      const r = recipeById('asm', b.rec);
       drawItem(ctx, Object.keys(r.out)[0], 20, 19, 1);
       // 팔
       const sw = icon ? 0 : (b.st === 'work' ? Math.sin(t * 6) * 4 : 0);
@@ -374,6 +392,57 @@ function drawBuilding(ctx, b, icon) {
       ctx.beginPath(); ctx.moveTo(9, 9); ctx.lineTo(16 + sw, 13); ctx.stroke();
       outArrow(ctx, b.dir);
       if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#6fb3d9'); }
+      break;
+    }
+    case 'chest': {
+      casing(ctx, '#5b4a33', '#2b2218');
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(4, 15); ctx.lineTo(36, 15); ctx.moveTo(4, 27); ctx.lineTo(36, 27); ctx.stroke();
+      ctx.fillStyle = PAL.brass; ctx.fillRect(17, 12, 6, 6);
+      if (!icon) {
+        const fill = Math.min(1, b.out.length / BUILD.chest.store);
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(8, 31, 24, 3);
+        ctx.fillStyle = '#e9b949'; ctx.fillRect(8, 31, 24 * fill, 3);
+      }
+      outArrow(ctx, b.dir);
+      break;
+    }
+    case 'filter': {
+      casing(ctx, '#3f4a3a', '#20271d');
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
+      ctx.fillStyle = '#8a9a7a';
+      ctx.beginPath(); ctx.moveTo(-3, -14); ctx.lineTo(3, -14); ctx.lineTo(0, -19); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-3, 14); ctx.lineTo(3, 14); ctx.lineTo(0, 19); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#20271d'; ctx.beginPath(); ctx.arc(20, 20, 9, 0, 7); ctx.fill();
+      if (!icon && b.fi) drawItem(ctx, b.fi, 20, 20, 0.8);
+      else { ctx.fillStyle = '#6b7a5c'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('?', 20, 24); ctx.textAlign = 'left'; }
+      outArrow(ctx, b.dir);
+      break;
+    }
+    case 'edrill': {
+      casing(ctx, '#465260', '#202831');
+      rivets(ctx);
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(b.st === 'work' && !icon ? G.time * 9 : 0.4);
+      ctx.fillStyle = '#e3e7ea';
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; ctx.moveTo(0, 0); ctx.arc(0, 0, 11, a, a + 0.7); ctx.closePath(); }
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = PAL.copper; ctx.beginPath(); ctx.arc(20, 20, 3.5, 0, 7); ctx.fill();
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#6fb3d9'); }
+      break;
+    }
+    case 'alloy': {
+      casing(ctx, '#58423c', '#2a1e1b');
+      ctx.fillStyle = '#2a201d'; rr(ctx, 9, 9, 22, 20, 4); ctx.fill();
+      const hot = icon || b.st === 'work';
+      ctx.fillStyle = hot ? '#ffb05a' : '#4a3a33';
+      ctx.beginPath(); ctx.moveTo(12, 26); ctx.lineTo(16, 14); ctx.lineTo(24, 14); ctx.lineTo(28, 26); ctx.closePath(); ctx.fill();
+      if (hot && !icon) { ctx.fillStyle = '#fff0c4'; ctx.beginPath(); ctx.arc(20, 22, 2 + Math.sin(t * 7), 0, 7); ctx.fill(); }
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#ffb05a'); }
       break;
     }
     case 'dynamo': {
@@ -450,7 +519,7 @@ function drawBuilding(ctx, b, icon) {
 // 컨베이어·분배기 위의 아이템 위치
 function itemPos(b) {
   const cx = b.x * TS + 20, cy = b.y * TS + 20;
-  if (b.t === 'splitter') return [cx, cy];
+  if (ROUTERS.has(b.t)) return [cx, cy];
   const p = b.p;
   if (p < 0.5) {
     const f = DIRS[b.from], k = (0.5 - p) * 2;
@@ -460,6 +529,7 @@ function itemPos(b) {
   return [cx + o[0] * 20 * k, cy + o[1] * 20 * k];
 }
 
+const ROUTERS = new Set(['splitter', 'filter']);
 const GROUND_TYPES = new Set(['belt', 'fastbelt', 'shaft', 'cable']);
 
 function render(ctx, cam, view, ui) {
@@ -500,8 +570,7 @@ function render(ctx, cam, view, ui) {
       const ground = GROUND_TYPES.has(b.t);
       if (pass === 0 && ground) {
         ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); ctx.restore();
-      } else if (pass === 1 && (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter') && b.item) {
-        if (b.t === 'splitter') continue;
+      } else if (pass === 1 && (b.t === 'belt' || b.t === 'fastbelt') && b.item) {
         const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1);
       } else if (pass === 2 && !ground) {
         ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); ctx.restore();
