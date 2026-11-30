@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Autofac</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!--APP-->
+<div id="app">
+  <canvas id="cv" aria-label="공장 지도"></canvas>
+
+  <header id="hud">
+    <div class="brand">AUTOFAC</div>
+    <button id="goalCard" class="goal" aria-label="목표 보기"></button>
+    <div class="spacer"></div>
+    <button id="btnStock" class="hbtn">창고</button>
+    <button id="btnMenu" class="hbtn" aria-label="메뉴">메뉴</button>
+  </header>
+
+  <aside id="inspect" hidden></aside>
+
+  <footer id="toolbar">
+    <div class="row1">
+      <div id="tools" class="tools">
+        <button data-tool="hand" class="tool on">손</button>
+        <button data-tool="del" class="tool del">철거</button>
+        <button id="btnRot" class="tool">회전 <span id="rotArrow">→</span></button>
+      </div>
+      <div id="cats" class="cats"></div>
+    </div>
+    <div id="buildList" class="items"></div>
+    <div id="hint" class="hint"></div>
+  </footer>
+
+  <div id="sheet" hidden>
+    <div class="card">
+      <button class="x" data-close aria-label="닫기">✕</button>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+</div>
+<!--/APP-->
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
