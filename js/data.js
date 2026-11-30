@@ -96,6 +96,7 @@ const CATS = [
   { id: 'elec', n: '전기' },
   { id: 'fluid', n: '유체' },
   { id: 'rail', n: '레일' },
+  { id: 'drone', n: '드론' },
   { id: 'deco', n: '꾸미기' },
 ];
 const BUILD = {
@@ -151,6 +152,8 @@ const BUILD = {
                 d: '싣는 역과 내리는 역을 잇는 선로입니다. 갈림길 없이 한 줄로 이어 주세요.' },
   station:    { n: '화물역', cat: 'rail', cost: { steel_beam: 10, circuit: 10, concrete: 10 }, out: true, store: 80,
                 d: '싣는 역은 컨베이어로 받은 물건을 화차에 싣고, 내리는 역은 받은 물건을 화살표 쪽으로 내보냅니다. 역마다 화차가 한 대 다닙니다.' },
+  droneport:  { n: '드론 기지', cat: 'drone', cost: { steel: 5, circuit: 10, gear: 10 }, elec: true, use: 15, out: true, up: true,
+                d: '드론이 물건을 날라 줍니다. 보내기 기지는 받은 물건을 40칸 안의 받기 기지로 10개씩 옮기고, 연료 보급 기지는 10칸 안의 용광로·증기 엔진·화력 발전기에 석탄을 채워요. 전기로 충전합니다(15kW). 업그레이드하면 드론이 늘어나요(최대 3대).' },
   floor_brick:    { n: '벽돌 바닥', cat: 'deco', cost: { stone: 1 }, line: true, floor: 1, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
   floor_metal:    { n: '철판 바닥', cat: 'deco', cost: { iron_plate: 1 }, line: true, floor: 2, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
   floor_concrete: { n: '콘크리트 바닥', cat: 'deco', cost: { concrete: 1 }, line: true, floor: 3, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
@@ -166,7 +169,7 @@ const START_UNLOCK = ['belt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnac
   'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',
-  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer']);
+  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport']);
 const UPGRADE_COST = {
   2: { gear: 10, circuit: 5, credit: 5 },
   3: { steel_beam: 10, adv_circuit: 5, credit: 20 },
@@ -187,7 +190,7 @@ const GOALS = [
     unlock: ['efurnace', 'steam', 'coalgen', 'fastbelt', 'filter', 'pump', 'pipe'],
     d: '발전기로 회전력을 전기로 바꾸고, 조립기로 톱니와 구리선을 만드세요.' },
   { id: 'precision', t: '정밀 부품', need: { circuit: 800, glass: 500 },
-    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete'],
+    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
   { id: 'steel', t: '강철 시대', need: { steel: 1000, steel_beam: 500 }, unlock: ['rail', 'station'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },

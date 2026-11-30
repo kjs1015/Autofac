@@ -377,7 +377,7 @@ const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(
 const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump',
   'lamp', 'tree', 'flowerbed', 'flag']);
 const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
-  'pump', 'mixer', 'station', 'lamp']);
+  'pump', 'mixer', 'station', 'lamp', 'droneport']);
 
 function renderInspect() {
   const b = UI.sel;
@@ -394,7 +394,8 @@ function renderInspect() {
   } else {
     if (HAS_STATUS.has(b.t)) {
       let txt = ST_TEXT[b.st] || '';
-      if (b.st === 'nopower') txt = { station: '레일로 이어진 역이 없음', pump: '물에 닿지 않음', lamp: '전기 없음', mixer: '회전력이나 물 부족' }[b.t] || txt;
+      if (b.t === 'droneport') txt = b.st === 'work' ? '드론 비행 중' : b.st === 'nopower' ? (b.mode === 'send' && !droneTarget(b) ? '보낼 받기 기지가 없음' : '전기 없음 · 충전 못 함') : (b.mode === 'recv' ? (b.out.length ? '내보내는 중' : '비어 있음') : '대기 중');
+      else if (b.st === 'nopower') txt = { station: '레일로 이어진 역이 없음', pump: '물에 닿지 않음', lamp: '전기 없음', mixer: '회전력이나 물 부족' }[b.t] || txt;
       if (b.t === 'station' && b.st === 'idle') txt = b.mode === 'load' ? '물건을 모으는 중' : '비어 있음';
       h += `<div class="status st-${b.st}"><i></i>${txt}</div>`;
     }
@@ -425,6 +426,26 @@ function renderInspect() {
     }
     if ((b.t === 'waterwheel' || b.t === 'pump') && !b.water) h += `<p class="kv"><em>물에 닿아 있지 않아요</em></p>`;
     if (b.t === 'waterwheel' || b.t === 'windmill') h += `<p class="kv">지금 회전력 <b>${capOf(b)}</b> · 날씨 ${esc(WEATHER[weather().k].n)}</p>`;
+    if (b.t === 'droneport') {
+      h += `<h3>기지 종류</h3><div class="row tight">
+        <button class="act ${b.mode === 'send' ? 'on' : ''}" data-act="dmode" data-id="send">보내기</button>
+        <button class="act ${b.mode === 'recv' ? 'on' : ''}" data-act="dmode" data-id="recv">받기</button>
+        <button class="act ${b.mode === 'fuel' ? 'on' : ''}" data-act="dmode" data-id="fuel">연료 보급</button></div>`;
+      if (b.mode === 'send') {
+        const ports = recvPorts(b), cur = droneTarget(b);
+        h += `<h3>보낼 곳 (${DRONE.range}칸 안의 받기 기지)</h3>` + (ports.length
+          ? `<div class="targets">${ports.slice(0, 8).map(p => `<button class="act ${cur === p ? 'on' : ''}" data-act="dtgt" data-id="${p.x},${p.y}">${Math.round(tileDist(p, b))}칸 떨어진 기지</button>`).join('')}</div>`
+          : `<p class="kv"><em>근처에 받기 기지가 없어요. 다른 드론 기지를 받기로 바꿔 주세요.</em></p>`);
+      } else if (b.mode === 'fuel') {
+        const n = G.list.filter(o => BURNERS.has(o.t) && tileDist(o, b) <= DRONE.fuelRange).length;
+        h += `<p class="kv">${DRONE.fuelRange}칸 안의 석탄 기계 <b>${n}</b>대 · 기지 석탄 <b>${b.out.length}</b> · 창고 석탄 <b>${G.stock.coal || 0}</b></p>`;
+      }
+      if (b.mode !== 'recv') {
+        h += `<h3>드론 ${(b.drones || []).length}대</h3><ul class="drones">` + (b.drones || []).map((d, i) =>
+          `<li><span>드론 ${i + 1}</span><span>${{ home: '기지', go: '배달 중', back: '돌아오는 중' }[d.st]}</span><span class="batt"><b style="width:${Math.round(d.charge)}%"></b></span><span>${Math.round(d.charge)}%</span></li>`).join('') + `</ul>`;
+      }
+      h += `<h3>보관 중 (${b.out.length}/${b.mode === 'recv' ? DRONE.recvBuffer : DRONE.buffer})</h3><div class="chips">${chips(countList(b.out))}</div>`;
+    }
     if (b.t === 'station') {
       h += `<h3>역 종류</h3><div class="row tight">
         <button class="act ${b.mode === 'load' ? 'on' : ''}" data-act="mode" data-id="load">싣는 역</button>
@@ -456,16 +477,16 @@ function renderInspect() {
       if (def.fuel) h += `<p class="kv">석탄 <b>${b.fuel}</b>개 · 남은 연소 ${b.burn.toFixed(1)}초</p>`;
     }
     if (def.store) h += `<h3>보관 중 (${b.out.length}/${def.store})</h3><div class="chips">${chips(countList(b.out))}</div>`;
-    else if (b.out.length) h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
+    else if (b.out.length && b.t !== 'droneport') h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
     if (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter' || b.t === 'filter') {
       h += `<p class="kv">운반 중: ${b.item ? esc(itemName(b.item)) : '없음'}</p>`;
     }
     if (UPGRADABLE.has(b.t)) {
       const c = upgradeCost(b);
       h += `<h3>업그레이드 · 레벨 ${b.lv || 1}/3</h3>` + (c
-        ? `<p class="kv">레벨 ${(b.lv || 1) + 1}: 속도·출력 ${LV_MUL[(b.lv || 1) + 1]}배 · ${Object.entries(c).map(([k, n]) => `<span class="${(G.stock[k] || 0) < n ? 'short' : ''}">${esc(itemName(k))} ${n}</span>`).join(', ')}</p>
+        ? `<p class="kv">레벨 ${(b.lv || 1) + 1}: ${b.t === 'droneport' ? `드론 ${(b.lv || 1) + 1}대` : `속도·출력 ${LV_MUL[(b.lv || 1) + 1]}배`} · ${Object.entries(c).map(([k, n]) => `<span class="${(G.stock[k] || 0) < n ? 'short' : ''}">${esc(itemName(k))} ${n}</span>`).join(', ')}</p>
            <div class="row tight"><button class="act" data-act="upgrade">업그레이드</button></div>`
-        : `<p class="kv">최고 레벨이에요 (${LV_MUL[3]}배)</p>`);
+        : `<p class="kv">최고 레벨이에요 (${b.t === 'droneport' ? '드론 3대' : `${LV_MUL[3]}배`})</p>`);
     }
     h += `<div class="row">${!NO_ROTATE.has(b.t) ? `<button class="act" data-act="rot">회전 ${ARROWS[b.dir]}</button>` : ''}
       <button class="act danger" data-act="del">철거</button></div>`;
@@ -516,6 +537,8 @@ function setupInspect() {
         renderInspect(); break;
       }
       case 'upgrade': { const err = doUpgrade(b); toast(err || `레벨 ${b.lv}로 올렸어요`, err ? 'bad' : 'good'); G.dirty = true; renderInspect(); refreshAffordable(); break; }
+      case 'dmode': setDroneMode(b, a.dataset.id); renderInspect(); break;
+      case 'dtgt': b.tgt = a.dataset.id; renderInspect(); break;
       case 'mode': if (b.mode !== a.dataset.id) { resetCart(b); b.mode = a.dataset.id; b.cart = null; G.dirty = true; } renderInspect(); break;
       case 'repair': {
         const err = repairRuin(b.ruin);
@@ -590,6 +613,7 @@ function helpSheet() {
     <li><b>의뢰와 크레딧.</b> <i>의뢰</i> 버튼에서 창고 물건으로 의뢰를 채우면 크레딧을 받아요. 크레딧은 꾸미기와 <i>기계 업그레이드</i>(레벨 3까지, 최대 2배)에 씁니다.</li>
     <li><b>유적.</b> 지도 곳곳의 <i>유적</i>을 눌러 재료를 넣고 고치면 크레딧과 귀한 재료를 줘요.</li>
     <li><b>물.</b> 물가에 <i>펌프</i>를 놓고 <i>파이프</i>로 증기 엔진이나 화력 발전기에 이으면 출력이 50% 올라요. <i>혼합기</i>는 물로 콘크리트를 만듭니다.</li>
+    <li><b>드론.</b> <i>드론 기지</i>를 <i>보내기</i>로 두면 컨베이어로 받은 물건을 40칸 안의 <i>받기</i> 기지로 날라 줘요. <i>연료 보급</i>으로 두면 주변 용광로·증기 엔진·화력 발전기에 석탄을 채워 줘요. 전선으로 전기를 이어 충전해야 합니다.</li>
     <li><b>화물 레일.</b> <i>싣는 역</i>과 <i>내리는 역</i>을 레일로 한 줄로 이으면 화차가 알아서 오가며 물건을 옮겨요. 먼 광맥에서 본부까지 나를 때 쓰세요.</li>
   </ol>
   <p class="desc">조작: 한 손가락으로 끌어 이동, 두 손가락으로 확대. 키보드는 R 회전, X 철거, Esc 취소. 진행 상황은 자동 저장됩니다(메뉴 → 저장).</p>`, 'help');

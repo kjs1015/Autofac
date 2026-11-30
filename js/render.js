@@ -620,6 +620,24 @@ function drawBuilding(ctx, b, icon) {
       ctx.fillStyle = '#1b1408'; ctx.beginPath(); ctx.arc(22, 11, 2.6, 0, 7); ctx.fill();
       break;
     }
+    case 'droneport': {
+      const col = { send: '#3b5566', recv: '#4a3b5a', fuel: '#5a4433' }[b.mode] || '#3b5566';
+      casing(ctx, col, '#1a1f22');
+      ctx.strokeStyle = '#e8e2cc'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(20, 20, 11, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#e8e2cc'; ctx.font = '700 12px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('H', 20, 24.5); ctx.textAlign = 'left';
+      if (!icon) {
+        const home = (b.drones || []).filter(d => d.st === 'home').length;
+        ctx.fillStyle = '#6fb3d9';
+        for (let k = 0; k < home; k++) { ctx.beginPath(); ctx.arc(9 + k * 5, 33, 1.8, 0, 7); ctx.fill(); }
+        const fill = Math.min(1, b.out.length / (b.mode === 'recv' ? DRONE.recvBuffer : DRONE.buffer));
+        if (fill) { ctx.fillStyle = '#e9b949'; ctx.fillRect(25, 32, 9 * fill, 2.5); }
+      }
+      if (icon || b.mode === 'recv') outArrow(ctx, b.dir);
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
     case 'floor_brick': case 'floor_metal': case 'floor_concrete':
       drawFloor(ctx, BUILD[b.t].floor, 0, 0);
       break;
@@ -695,11 +713,11 @@ function lvPips(ctx, b) {
 
 // 밤 조명 · 날씨 효과 (화면 좌표)
 let lightCanvas = null;
-const LIGHT = { lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
+const LIGHT = { droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
 function lightOf(b) {
   const r = LIGHT[b.t];
   if (!r) return 0;
-  if (b.t === 'hub' || b.t === 'station') return r;
+  if (b.t === 'hub' || b.t === 'station' || b.t === 'droneport') return r;
   if (b.t === 'lamp') return b.st === 'work' ? r : 0;
   if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen') return b.burn > 0 ? r : 0;
   return b.st === 'work' ? r : 0;
@@ -839,6 +857,8 @@ function render(ctx, cam, view, ui) {
     if (c.items.length) { ctx.fillStyle = '#e9b949'; ctx.fillRect(-12, -6, 24 * Math.min(1, c.items.length / 40), 12); }
     ctx.restore();
   }
+
+  drawDrones(ctx, vis);
 
   // 선택 표시
   if (ui.sel) {

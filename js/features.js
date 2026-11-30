@@ -208,6 +208,8 @@ const ACHIEVEMENTS = [
   { id: 'upgrade_max', n: '최고 사양', d: '기계를 레벨 3까지 올렸어요', r: 40, f: () => G.list.some(b => b.lv >= 3) },
   { id: 'decorator', n: '조경사', d: '장식을 20개 놓았어요', r: 40, f: () => G.list.filter(b => BUILD[b.t].deco).length >= 20 },
   { id: 'rail_1', n: '첫 화물', d: '화차로 물건을 처음 날랐어요', r: 40, f: () => st('trips') >= 1 },
+  { id: 'drone_1', n: '하늘길', d: '드론으로 처음 배달했어요', r: 30, f: () => st('droneTrips') >= 1 },
+  { id: 'drone_500', n: '드론 편대', d: '드론 배달 500회', r: 150, f: () => st('droneTrips') >= 500 },
   { id: 'night_goal', n: '야근', d: '밤에 목표를 달성했어요', r: 30, hidden: true, f: () => st('nightGoal') >= 1 },
   { id: 'rain_wheels', n: '장마 대비', d: '비 오는 날 물레바퀴 10대를 돌렸어요', r: 40, hidden: true,
     f: () => weather().k === 'rain' && G.list.filter(b => b.t === 'waterwheel' && b.water).length >= 10 },

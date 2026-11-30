@@ -156,6 +156,7 @@ function makeB(t, x, y, dir) {
               item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1, fn: -1, lv: 1 };
   if (t === 'assembler') b.rec = RECIPES.asm[0].id;
   if (t === 'station') { b.mode = 'load'; b.cart = null; }
+  if (t === 'droneport') { b.mode = 'send'; b.tgt = null; b.drones = []; }
   return b;
 }
 
@@ -248,6 +249,7 @@ function demolish(x, y) {
   if (b.cur) for (const k in b.cur.in) refund(k, b.cur.in[k]);
   if (b.cart && b.cart.items) b.cart.items.forEach(it => refund(it, 1));
   refundUpgrades(b);
+  if (b.t === 'droneport') droneRefund(b);
   G.grid[idx(x, y)] = null;
   G.list.splice(G.list.indexOf(b), 1);
   G.dirty = true;
@@ -386,6 +388,7 @@ function recipeList(b) {
 function acceptsItem(b, item) {
   const def = BUILD[b.t];
   if (b.t === 'station' && b.mode !== 'load') return false;
+  if (b.t === 'droneport') return droneAccepts(b, item) ? 'store' : false;
   if (def.store) return b.out.length < def.store ? 'store' : false;
   if (def.fuel && item === 'coal') {
     if (b.fuel < 8) return 'fuel';
@@ -593,6 +596,7 @@ function tick(dt) {
       case 'mixer': machineTick(b, dt, kinOk(b) ? waterRatio(b) : 0); break;
       case 'pump': { const n = fluidNet(b); b.st = !b.water ? 'nopower' : (n && n.use > 0 ? 'work' : 'idle'); break; }
       case 'station': stationTick(b, dt); break;
+      case 'droneport': dronePortTick(b, dt); break;
       case 'lamp': b.st = elecRatio(b) > 0 ? 'work' : 'nopower'; break;
     }
   }

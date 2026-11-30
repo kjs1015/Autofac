@@ -218,6 +218,14 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .short { color: var(--bad); }
 .meter.water b { background: #4fa3d1; }
 
+/* 드론 */
+.targets { display: flex; flex-wrap: wrap; gap: 6px; }
+.drones { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.drones li { display: grid; grid-template-columns: 4.5em 1fr 60px 3em; gap: 8px; align-items: center; color: var(--muted); }
+.drones li span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.batt { height: 6px; border-radius: 3px; background: #0d1113; overflow: hidden; }
+.batt b { display: block; height: 100%; background: var(--ok); }
+
 /* 등급 · 업적 */
 .grades { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .grades li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #161c20; color: var(--muted); font-size: 13px; opacity: 0.6; }

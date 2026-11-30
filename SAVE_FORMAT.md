@@ -41,7 +41,7 @@
 }
 ```
 
-건물 상태 객체의 키: `it`(실은 물건) `f`(들어온 방향) `p`(진행도) `inv`(재료) `out`(출력 대기/상자·역 내용) `fu`(석탄) `bu`(남은 연소) `rec`(조립기 레시피 id) `fi`(선별기 물건) `rr`(분배 순번) `cur`(만드는 중인 레시피 `{in, out, t, p}` 통째로) `lv`(업그레이드 레벨, 없으면 1) `mode`(화물역 `load`/`unload`) `cart`(화차 `{s, dir, items, wait}`).
+건물 상태 객체의 키: `it`(실은 물건) `f`(들어온 방향) `p`(진행도) `inv`(재료) `out`(출력 대기/상자·역 내용) `fu`(석탄) `bu`(남은 연소) `rec`(조립기 레시피 id) `fi`(선별기 물건) `rr`(분배 순번) `cur`(만드는 중인 레시피 `{in, out, t, p}` 통째로) `lv`(업그레이드 레벨, 없으면 1) `mode`(화물역 `load`/`unload`, 드론 기지 `send`/`recv`/`fuel`) `cart`(화차 `{s, dir, items, wait}`) `tgt`(드론 보낼 곳 `"x,y"`) `drones`(드론 `[{x, y, st, items, charge, tx, ty}]`, 모두 기지에서 충전이 끝났으면 생략).
 
 `extra` 아래 항목(모두 선택, 없으면 기본값으로 시작):
 
@@ -49,7 +49,7 @@
 | --- | --- |
 | `clock` | 게임 속 시각(초). 하루 720초 |
 | `wx` | 날씨 `{k, until, next}` |
-| `stats` | 누적 통계 (`built`, `mined`, `contracts`, `weekly`, `ruins`, `upgrades`, `trips`, `overload`, `nightGoal`) |
+| `stats` | 누적 통계 (`built`, `mined`, `contracts`, `weekly`, `ruins`, `upgrades`, `trips`, `droneTrips`, `overload`, `nightGoal`) |
 | `ach` | 달성한 업적 `{id: 달성 시각}` |
 | `bestGrade` | 지금까지 가장 높은 공장 등급 번호 |
 | `contracts` | 의뢰 `{slots: [...3], weekly}` |
