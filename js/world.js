@@ -6,7 +6,7 @@ const G = {
   stock: {}, delivered: {}, done: new Set(), goalBase: { id: null, base: {} },
   unlocked: new Set(), flags: {}, settings: {},
   created: 0, playTime: 0, savedAt: 0, rev: 0, gameId: '',
-  kin: [], elec: [], fl: [], dirty: true, time: 0, fx: [], floor: null, extra: {},
+  kin: [], elec: [], fl: [], oil: [], dirty: true, time: 0, fx: [], floor: null, extra: {},
   rate: { buckets: [], cur: {}, t: 0 },
   onGoal: null,
 };
@@ -153,8 +153,9 @@ function placeHub(hx, hy) {
 
 function makeB(t, x, y, dir) {
   const b = { t, x, y, dir, inv: {}, out: [], p: 0, cur: null, fuel: 0, burn: 0,
-              item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1, fn: -1, lv: 1 };
+              item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1, fn: -1, on: -1, lv: 1 };
   if (t === 'assembler') b.rec = RECIPES.asm[0].id;
+  if (t === 'refinery') b.rec = RECIPES.refine[0].id;
   if (t === 'station') { b.mode = 'load'; b.cart = null; }
   if (t === 'droneport') { b.mode = 'send'; b.tgt = null; b.drones = []; }
   return b;
@@ -196,10 +197,12 @@ function canPlace(t, x, y) {
   const i = idx(x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
   if (G.terrain[i] === 1) return '물 위에는 지을 수 없어요';
+  if (G.terrain[i] === 2) return '바위 위에는 지을 수 없어요';
   if (ruinAt(x, y)) return '유적이 있는 자리예요. 눌러서 고쳐 보세요';
   if (BUILD[t].floor) { if (G.floor[i] === BUILD[t].floor) return '이미 같은 바닥이에요'; }
   else if (G.grid[i]) return '이미 건물이 있어요';
-  if ((t === 'drill' || t === 'edrill') && !G.ore[i]) return '드릴은 광맥 위에 놓아야 해요';
+  if ((t === 'drill' || t === 'edrill') && (!G.ore[i] || G.ore[i] === OIL)) return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : '드릴은 광맥 위에 놓아야 해요';
+  if (t === 'pumpjack' && G.ore[i] !== OIL) return '원유 펌프는 유정 위에 놓아야 해요';
   if ((t === 'waterwheel' || t === 'pump') && !nearWater(x, y)) return `${BUILD[t].n}는 물 바로 옆에 놓아야 해요`;
   const c = BUILD[t].cost;
   for (const k in c) if ((G.stock[k] || 0) < c[k]) return `재료 부족: ${itemName(k)} ${c[k]}개 필요`;
@@ -264,14 +267,16 @@ function kinSide(b, d) {
 }
 const elecSide = b => !!BUILD[b.t].elec;
 const fluidSide = b => !!BUILD[b.t].fluid;
+const oilSide = b => !!BUILD[b.t].oil;
 
 function rebuildNets() {
-  G.kin = []; G.elec = []; G.fl = [];
-  for (const b of G.list) { b.kn = -1; b.en = -1; b.fn = -1; }
+  G.kin = []; G.elec = []; G.fl = []; G.oil = [];
+  for (const b of G.list) { b.kn = -1; b.en = -1; b.fn = -1; b.on = -1; }
   for (const b of G.list) {
     if (BUILD[b.t].kin && b.kn < 0) flood(b, 'kn', G.kin, kinSide, { ang: 0 });
     if (BUILD[b.t].elec && b.en < 0) flood(b, 'en', G.elec, elecSide, { ratio: 0 });
     if (BUILD[b.t].fluid && b.fn < 0) flood(b, 'fn', G.fl, fluidSide, { ratio: 0 });
+    if (BUILD[b.t].oil && b.on < 0) flood(b, 'on', G.oil, oilSide, { ratio: 0 });
   }
   for (const b of G.list) if (b.t === 'waterwheel' || b.t === 'pump') b.water = nearWater(b.x, b.y);
   buildRailPaths();
@@ -300,6 +305,8 @@ const kinOk = b => { const n = kinNet(b); return !!(n && n.ok); };
 const elecRatio = b => { const n = elecNet(b); return n ? n.ratio : 0; };
 const fluidNet = b => G.fl[b.fn];
 const waterRatio = b => { const n = fluidNet(b); return n && n.use ? n.ratio : 0; };
+const oilNet = b => G.oil[b.on];
+const oilRatio = b => { const n = oilNet(b); return n ? n.ratio : 0; };
 
 function capOf(b) {
   const m = lvMul(b);
@@ -389,6 +396,7 @@ function acceptsItem(b, item) {
   const def = BUILD[b.t];
   if (b.t === 'station' && b.mode !== 'load') return false;
   if (b.t === 'droneport') return droneAccepts(b, item) ? 'store' : false;
+  if (b.t === 'launchpad') return ROCKET[item] && (b.inv[item] || 0) < ROCKET[item] ? 'inv' : false;
   if (def.store) return b.out.length < def.store ? 'store' : false;
   if (def.fuel && item === 'coal') {
     if (b.fuel < 8) return 'fuel';
@@ -448,7 +456,7 @@ function ratePerMin(item) {
 // ── 수동 작업 (막혔을 때 탈출구) ──────────────────────────
 function manualMine(x, y) {
   const o = G.ore[idx(x, y)];
-  if (!o || at(x, y)) return null;
+  if (!o || !ORE_ITEM[o] || at(x, y)) return null;
   refund(ORE_ITEM[o], 1);
   stat('mined');
   G.fx.push({ x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `+1 ${itemName(ORE_ITEM[o])}`, t: 0 });
@@ -544,6 +552,14 @@ function tick(dt) {
   if (G.dirty) rebuildNets();
   featureTick(dt);
 
+  for (const n of G.oil) {
+    n.sup = 0; n.use = 0;
+    for (const b of n.m) {
+      if (b.t === 'pumpjack' && kinOk(b)) n.sup += BUILD.pumpjack.crude * lvMul(b);
+      if (b.t === 'refinery') n.use += BUILD.refinery.burnOil;
+    }
+    n.ratio = n.use ? Math.min(1, n.sup / n.use) : (n.sup > 0 ? 1 : 0);
+  }
   for (const n of G.fl) {
     n.sup = 0; n.use = 0;
     for (const b of n.m) {
@@ -597,6 +613,9 @@ function tick(dt) {
       case 'pump': { const n = fluidNet(b); b.st = !b.water ? 'nopower' : (n && n.use > 0 ? 'work' : 'idle'); break; }
       case 'station': stationTick(b, dt); break;
       case 'droneport': dronePortTick(b, dt); break;
+      case 'pumpjack': b.st = kinOk(b) ? (oilNet(b) && oilNet(b).use > 0 ? 'work' : 'idle') : 'nopower'; break;
+      case 'refinery': machineTick(b, dt, elecRatio(b) * oilRatio(b)); break;
+      case 'launchpad': launchTick(b, dt); break;
       case 'lamp': b.st = elecRatio(b) > 0 ? 'work' : 'nopower'; break;
     }
   }

@@ -210,6 +210,10 @@ const ACHIEVEMENTS = [
   { id: 'rail_1', n: '첫 화물', d: '화차로 물건을 처음 날랐어요', r: 40, f: () => st('trips') >= 1 },
   { id: 'drone_1', n: '하늘길', d: '드론으로 처음 배달했어요', r: 30, f: () => st('droneTrips') >= 1 },
   { id: 'drone_500', n: '드론 편대', d: '드론 배달 500회', r: 150, f: () => st('droneTrips') >= 500 },
+  { id: 'first_oil', n: '검은 황금', d: '원유 펌프를 처음 돌렸어요', r: 40, f: () => G.oil.some(n => n.sup > 0) },
+  { id: 'launch_1', n: '발사!', d: '로켓을 처음 쏘아 올렸어요', r: 300, f: () => st('launches') >= 1 },
+  { id: 'launch_5', n: '우주 항로', d: '로켓 5번 발사', r: 500, f: () => st('launches') >= 5 },
+  { id: 'red_planet', n: '붉은 땅', d: '붉은 행성에 도착했어요', r: 200, f: () => worldId() === 'red' },
   { id: 'night_goal', n: '야근', d: '밤에 목표를 달성했어요', r: 30, hidden: true, f: () => st('nightGoal') >= 1 },
   { id: 'rain_wheels', n: '장마 대비', d: '비 오는 날 물레바퀴 10대를 돌렸어요', r: 40, hidden: true,
     f: () => weather().k === 'rain' && G.list.filter(b => b.t === 'waterwheel' && b.water).length >= 10 },
@@ -320,6 +324,7 @@ function initFeatures() {
   ex();
   loadFloor();
   indexRuins();
+  ensureOil();
   weather();
   contractTick();
 }

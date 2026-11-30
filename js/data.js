@@ -6,9 +6,11 @@ const ARROWS = ['→', '↓', '←', '↑'];
 const opp = d => (d + 2) & 3;
 
 // 광맥 종류 (지도 ore 배열 값). 값은 저장 파일에 그대로 들어가므로 번호를 바꾸지 말 것.
-const ORE_ITEM = [null, 'iron_ore', 'copper_ore', 'coal', 'stone'];
-const ORE_NAME = ['', '철광맥', '구리광맥', '석탄층', '암반'];
-const ORE_TINT = ['', '#a5675a', '#3fa58b', '#1d1e22', '#b8b3a6'];
+// 5: 유정(원유는 아이템이 아니라 송유관으로 흐른다)
+const ORE_ITEM = [null, 'iron_ore', 'copper_ore', 'coal', 'stone', null];
+const ORE_NAME = ['', '철광맥', '구리광맥', '석탄층', '암반', '유정'];
+const ORE_TINT = ['', '#a5675a', '#3fa58b', '#1d1e22', '#b8b3a6', '#140f0c'];
+const OIL = 5;
 
 // ── 아이템 ───────────────────────────────────────────────
 // 키는 저장 파일에 쓰이므로 이름을 바꾸지 말 것. s: 그리기 모양
@@ -37,6 +39,9 @@ const ITEMS = {
   robot_arm:      { n: '로봇 팔',    c: '#e0843f', s: 'arm' },
   core:           { n: '자동화 코어', c: '#f2c14e', s: 'core' },
   concrete:       { n: '콘크리트',   c: '#a2a29a', s: 'block' },
+  plastic:        { n: '플라스틱',   c: '#e9e4d6', s: 'plate' },
+  rocket_fuel:    { n: '로켓 연료',  c: '#d9503f', s: 'cell' },
+  rocket_part:    { n: '로켓 부품',  c: '#c9d2da', s: 'part' },
   credit:         { n: '크레딧',     c: '#f2c14e', s: 'coin', virtual: true },   // 창고에만 쌓이는 화폐
 };
 const ITEM_ORDER = Object.keys(ITEMS);
@@ -68,6 +73,10 @@ const RECIPES = {
     { id: 'steel',      in: { iron_ingot: 2, coal: 1 },   out: { steel: 1 }, t: 4 },
     { id: 'steel_dust', in: { crushed_iron: 2, coal: 1 }, out: { steel: 1 }, t: 3 },
   ],
+  refine: [
+    { id: 'plastic',     in: { coal: 1 }, out: { plastic: 2 },     t: 3 },
+    { id: 'rocket_fuel', in: { coal: 2 }, out: { rocket_fuel: 1 }, t: 6 },
+  ],
   mixer: [
     { id: 'concrete', in: { sand: 2, stone: 1 }, out: { concrete: 2 }, t: 3 },
   ],
@@ -81,6 +90,8 @@ const RECIPES = {
     { id: 'servo',       in: { motor: 1, adv_circuit: 1, steel_beam: 2 },    out: { servo: 1 },       t: 8 },
     { id: 'robot_arm',   in: { servo: 2, steel_beam: 4, adv_circuit: 2 },    out: { robot_arm: 1 },   t: 12 },
     { id: 'core',        in: { robot_arm: 2, battery: 4, adv_circuit: 4 },   out: { core: 1 },        t: 20 },
+    { id: 'circuit_plastic', in: { plastic: 1, copper_wire: 3 },             out: { circuit: 2 },     t: 3 },
+    { id: 'rocket_part', in: { steel_beam: 4, plastic: 4, adv_circuit: 2 },  out: { rocket_part: 1 }, t: 10 },
   ],
 };
 const recipeById = (set, id) => RECIPES[set].find(r => r.id === id) || RECIPES[set][0];
@@ -97,6 +108,8 @@ const CATS = [
   { id: 'fluid', n: '유체' },
   { id: 'rail', n: '레일' },
   { id: 'drone', n: '드론' },
+  { id: 'oil', n: '원유' },
+  { id: 'space', n: '우주' },
   { id: 'deco', n: '꾸미기' },
 ];
 const BUILD = {
@@ -154,6 +167,15 @@ const BUILD = {
                 d: '싣는 역은 컨베이어로 받은 물건을 화차에 싣고, 내리는 역은 받은 물건을 화살표 쪽으로 내보냅니다. 역마다 화차가 한 대 다닙니다.' },
   droneport:  { n: '드론 기지', cat: 'drone', cost: { steel: 5, circuit: 10, gear: 10 }, elec: true, use: 15, out: true, up: true,
                 d: '드론이 물건을 날라 줍니다. 보내기 기지는 받은 물건을 40칸 안의 받기 기지로 10개씩 옮기고, 연료 보급 기지는 10칸 안의 용광로·증기 엔진·화력 발전기에 석탄을 채워요. 전기로 충전합니다(15kW). 업그레이드하면 드론이 늘어나요(최대 3대).' },
+  pumpjack:   { n: '원유 펌프', cat: 'oil', cost: { steel: 20, gear: 20, motor: 4 }, kin: true, load: 6, oil: true, crude: 10, up: true,
+                d: '유정 위에 놓으면 원유를 초당 10 뽑아 송유관으로 보냅니다. 회전력 6.' },
+  oilpipe:    { n: '송유관', cat: 'oil', cost: { steel: 1 }, line: true, oil: true,
+                d: '원유를 원유 펌프에서 정제소로 보냅니다. 물 파이프와는 섞이지 않아요.' },
+  refinery:   { n: '정제소', cat: 'oil', cost: { steel_beam: 20, circuit: 20, concrete: 20 }, elec: true, use: 40, oil: true, burnOil: 10,
+                recipes: 'refine', out: true, choose: true, up: true,
+                d: '원유와 석탄으로 플라스틱이나 로켓 연료를 만듭니다. 전력 40kW, 원유 초당 10.' },
+  launchpad:  { n: '우주 발사대', cat: 'space', cost: { steel_beam: 100, concrete: 200, adv_circuit: 50 },
+                d: '로켓 부품 50, 로켓 연료 50, 자동화 코어 1을 컨베이어로 넣으면 로켓을 쏠 수 있어요. 첫 발사에 성공하면 붉은 행성으로 갈 수 있습니다.' },
   floor_brick:    { n: '벽돌 바닥', cat: 'deco', cost: { stone: 1 }, line: true, floor: 1, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
   floor_metal:    { n: '철판 바닥', cat: 'deco', cost: { iron_plate: 1 }, line: true, floor: 2, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
   floor_concrete: { n: '콘크리트 바닥', cat: 'deco', cost: { concrete: 1 }, line: true, floor: 3, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
@@ -169,7 +191,13 @@ const START_UNLOCK = ['belt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnac
   'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',
-  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport']);
+  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport', 'pumpjack', 'refinery']);
+// 행성 (지도마다 따로 저장, 창고·목표·업적은 함께 쓴다)
+const WORLDS = {
+  home: { n: '고향 행성', hub: '본부' },
+  red:  { n: '붉은 행성', hub: '전초기지' },
+};
+const ROCKET = { rocket_part: 50, rocket_fuel: 50, core: 1 };
 const UPGRADE_COST = {
   2: { gear: 10, circuit: 5, credit: 5 },
   3: { steel_beam: 10, adv_circuit: 5, credit: 20 },
@@ -194,7 +222,7 @@ const GOALS = [
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
   { id: 'steel', t: '강철 시대', need: { steel: 1000, steel_beam: 500 }, unlock: ['rail', 'station'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
-  { id: 'motor', t: '모터 라인', need: { motor: 800 }, unlock: [],
+  { id: 'motor', t: '모터 라인', need: { motor: 800 }, unlock: ['pumpjack', 'oilpipe', 'refinery'],
     d: '톱니·회로·구리선을 한 조립기로 모아 모터를 만드세요.' },
   { id: 'frame', t: '강철 골조', need: { steel_beam: 1600, circuit: 2400 }, unlock: [],
     d: '공장을 크게 넓힐 때입니다. 강철 빔과 회로를 대량으로 납품하세요.' },
@@ -204,6 +232,6 @@ const GOALS = [
     d: '모터, 정밀 회로, 강철 빔을 모아 서보 모터를 만드세요.' },
   { id: 'robot_arm', t: '로봇 팔', need: { robot_arm: 450 }, unlock: [],
     d: '서보 모터 두 개로 로봇 팔 하나를 조립합니다.' },
-  { id: 'core', t: '자동화 코어', need: { core: 200 }, unlock: [], ending: true,
+  { id: 'core', t: '자동화 코어', need: { core: 200 }, unlock: ['launchpad'], ending: true,
     d: '로봇 팔, 배터리, 정밀 회로로 자동화 코어를 완성하면 공장이 스스로 돌아갑니다.' },
 ];

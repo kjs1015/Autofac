@@ -21,18 +21,21 @@
     <div class="spacer"></div>
     <button id="wxChip" class="hbtn chip-btn" aria-label="날씨와 시간"></button>
     <button id="gradeChip" class="hbtn chip-btn" aria-label="공장 등급과 업적"></button>
+    <button id="btnAlert" class="hbtn">알림<span id="alertBadge" class="badge" hidden></span></button>
     <button id="btnReq" class="hbtn">의뢰<span id="reqBadge" class="badge" hidden></span></button>
     <button id="btnStock" class="hbtn">창고</button>
     <button id="btnMenu" class="hbtn" aria-label="메뉴">메뉴</button>
   </header>
 
   <aside id="inspect" hidden></aside>
+  <div id="miniWrap"><canvas id="mini" aria-label="미니맵"></canvas></div>
 
   <footer id="toolbar">
     <div class="row1">
       <div id="tools" class="tools">
         <button data-tool="hand" class="tool on">손</button>
         <button data-tool="del" class="tool del">철거</button>
+        <button id="btnMini" class="tool" type="button">지도</button>
         <button id="btnRot" class="tool">회전 <span id="rotArrow">→</span></button>
       </div>
       <div id="cats" class="cats"></div>
@@ -55,6 +58,7 @@
 <script src="js/world.js"></script>
 <script src="js/features.js"></script>
 <script src="js/drones.js"></script>
+<script src="js/space.js"></script>
 <script src="js/save.js"></script>
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>

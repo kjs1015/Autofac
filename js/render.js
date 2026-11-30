@@ -2,6 +2,7 @@
 // ── 그리기 ───────────────────────────────────────────────
 const PAL = {
   grass: ['#3c5536', '#3f5939', '#3a5134', '#425c3b'],
+  redsand: ['#6e3a2a', '#73402e', '#683626', '#7a4532'],
   water: '#24566e', waterHi: '#3a7593',
   steel: '#9aa8b1', steelDark: '#5c6870', casing: '#3b454b', casingEdge: '#20272b',
   brass: '#d9a441', copper: '#cf743c', red: '#e0574b', ok: '#7cc17f', warn: '#e9b949',
@@ -34,20 +35,35 @@ function buildTerrain() {
   const x2 = c.getContext('2d');
   for (let y = 0; y < G.H; y++) for (let x = 0; x < G.W; x++) {
     const i = idx(x, y), px = x * TS, py = y * TS, h = hash(x, y);
+    const red = worldId() === 'red';
     if (G.terrain[i] === 1) {
       x2.fillStyle = PAL.water; x2.fillRect(px, py, TS, TS);
       continue;
     }
-    x2.fillStyle = PAL.grass[Math.floor(h * 4)];
+    if (G.terrain[i] === 2) {
+      x2.fillStyle = red ? '#3a201a' : '#4a4a46'; x2.fillRect(px, py, TS, TS);
+      x2.fillStyle = red ? '#52302a' : '#62625c';
+      x2.beginPath(); x2.moveTo(px + 4, py + 34); x2.lineTo(px + 10 + h * 8, py + 6); x2.lineTo(px + 26, py + 10 + h * 6); x2.lineTo(px + 36, py + 34); x2.closePath(); x2.fill();
+      continue;
+    }
+    x2.fillStyle = (red ? PAL.redsand : PAL.grass)[Math.floor(h * 4)];
     x2.fillRect(px, py, TS, TS);
-    // 풀잎
-    x2.fillStyle = 'rgba(120,160,90,0.25)';
+    // 풀잎 / 모래 알갱이
+    x2.fillStyle = red ? 'rgba(220,140,100,0.22)' : 'rgba(120,160,90,0.25)';
     for (let k = 0; k < 3; k++) {
       const hx = hash(x * 7 + k, y * 3 - k);
       x2.fillRect(px + hx * 34 + 2, py + hash(x + k, y * 5) * 34 + 2, 2, 4);
     }
     const o = G.ore[i];
-    if (o) {
+    if (o === OIL) {
+      x2.fillStyle = 'rgba(10,8,6,0.55)'; x2.fillRect(px, py, TS, TS);
+      x2.fillStyle = '#120d0a';
+      x2.beginPath(); x2.ellipse(px + 20 + (h - 0.5) * 8, py + 20, 13, 9, h * 3, 0, Math.PI * 2); x2.fill();
+      const g = x2.createLinearGradient(px + 10, py + 12, px + 30, py + 28);
+      g.addColorStop(0, 'rgba(120,80,200,0.25)'); g.addColorStop(0.5, 'rgba(80,200,180,0.18)'); g.addColorStop(1, 'rgba(220,160,60,0.2)');
+      x2.fillStyle = g;
+      x2.beginPath(); x2.ellipse(px + 18 + (h - 0.5) * 8, py + 18, 6, 3, h * 3, 0, Math.PI * 2); x2.fill();
+    } else if (o) {
       x2.fillStyle = 'rgba(30,24,20,0.35)';
       x2.fillRect(px, py, TS, TS);
       for (let k = 0; k < 6; k++) {
@@ -153,6 +169,12 @@ function drawItem(ctx, item, x, y, s) {
       ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, 7); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = '#a67c1c'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(0, 0, 4.2, 0.6, 5.7); ctx.stroke();
+      break;
+    case 'part':
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, -2); ctx.lineTo(5, 7); ctx.lineTo(-5, 7); ctx.lineTo(-5, -2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9503f'; ctx.fillRect(-5, 4, 10, 3);
+      ctx.fillStyle = '#3f7fc4'; ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, 7); ctx.fill();
       break;
     case 'core':
       ctx.shadowColor = '#f2c14e'; ctx.shadowBlur = 8;
@@ -638,6 +660,78 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) statusLight(ctx, b.st);
       break;
     }
+    case 'pumpjack': {
+      kinStubs(ctx, steelC);
+      ctx.fillStyle = '#2b2622'; rr(ctx, 4, 26, 32, 10, 3); ctx.fill();
+      ctx.fillStyle = '#4a4038'; ctx.fillRect(17, 12, 6, 16);
+      const nod = icon ? 0.2 : (b.st === 'work' ? Math.sin(G.time * 2.2) * 0.35 : 0);
+      ctx.save(); ctx.translate(20, 13); ctx.rotate(nod);
+      ctx.fillStyle = '#d9a441'; ctx.fillRect(-16, -3, 30, 5);
+      ctx.fillStyle = '#3a3330'; ctx.beginPath(); ctx.moveTo(-16, -5); ctx.lineTo(-20, 2); ctx.lineTo(-12, 3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#1b1715'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(4 + 0, 13 + Math.sin(nod) * -16); ctx.lineTo(5, 30); ctx.stroke();
+      ctx.fillStyle = '#d9a441'; ctx.beginPath(); ctx.arc(20, 13, 2.5, 0, 7); ctx.fill();
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
+    case 'oilpipe': {
+      const sides = [];
+      for (let d = 0; d < 4; d++) {
+        if (icon) { if (d === 0 || d === 2) sides.push(d); continue; }
+        const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+        if (nb && BUILD[nb.t].oil) sides.push(d);
+      }
+      if (!sides.length) sides.push(0, 2);
+      for (const pass of [0, 1, 2]) {
+        ctx.strokeStyle = ['#120f0d', '#3a3430', '#d9a441'][pass];
+        ctx.lineWidth = [12, 9, 2][pass];
+        if (pass === 2) ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        for (const d of sides) { ctx.moveTo(20, 20); ctx.lineTo(20 + DIRS[d][0] * 20, 20 + DIRS[d][1] * 20); }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = '#4a433e'; ctx.beginPath(); ctx.arc(20, 20, 6, 0, 7); ctx.fill();
+      break;
+    }
+    case 'refinery': {
+      casing(ctx, '#4a4f55', '#1f2226');
+      ctx.fillStyle = '#c9ced4'; rr(ctx, 7, 6, 9, 26, 4); ctx.fill(); rr(ctx, 19, 11, 8, 21, 4); ctx.fill();
+      ctx.fillStyle = '#8b939a'; ctx.fillRect(28, 6, 4, 26);
+      ctx.fillStyle = '#d9a441'; ctx.fillRect(7, 14, 9, 2); ctx.fillRect(19, 18, 8, 2);
+      if (!icon && b.st === 'work') {
+        ctx.fillStyle = '#ffb05a'; ctx.beginPath(); ctx.arc(30, 4 + Math.sin(G.time * 10) * 0.6, 2.5, 0, 7); ctx.fill();
+      }
+      drawItem(ctx, Object.keys(recipeById('refine', b.rec).out)[0], 23, 30, 0.55);
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#d9a441'); }
+      break;
+    }
+    case 'launchpad': {
+      ctx.fillStyle = '#3a3e42'; rr(ctx, 1, 1, 38, 38, 4); ctx.fill();
+      ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.strokeRect(4, 4, 32, 32); ctx.setLineDash([]);
+      const parts = icon ? 1 : Math.min(1, (b.inv.rocket_part || 0) / ROCKET.rocket_part);
+      const lift = icon ? 0 : (b.launch ? Math.max(0, b.launch - 1.5) ** 2 * 18 : 0);
+      if (parts > 0 || b.launch) {
+        ctx.save(); ctx.translate(20, 20 - lift);
+        const hgt = 28 * (b.launch ? 1 : parts);
+        ctx.fillStyle = '#e6e9ec';
+        ctx.beginPath(); ctx.moveTo(0, 14 - hgt); ctx.lineTo(5, 18 - hgt); ctx.lineTo(5, 14); ctx.lineTo(-5, 14); ctx.lineTo(-5, 18 - hgt); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#d9503f'; ctx.fillRect(-5, 10, 10, 4);
+        ctx.beginPath(); ctx.moveTo(-5, 14); ctx.lineTo(-9, 18); ctx.lineTo(-5, 9); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(5, 14); ctx.lineTo(9, 18); ctx.lineTo(5, 9); ctx.closePath(); ctx.fill();
+        if (b.launch && b.launch > 0.8) {
+          const f = 10 + Math.random() * 8;
+          ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.moveTo(-4, 15); ctx.lineTo(0, 15 + f); ctx.lineTo(4, 15); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(200,200,200,0.35)';
+          for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc((k - 1.5) * 8, 22 + lift, 6 + k, 0, 7); ctx.fill(); }
+        }
+        ctx.restore();
+      }
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
     case 'floor_brick': case 'floor_metal': case 'floor_concrete':
       drawFloor(ctx, BUILD[b.t].floor, 0, 0);
       break;
@@ -659,7 +753,7 @@ function drawBuilding(ctx, b, icon) {
       ctx.font = '700 17px "Chakra Petch", sans-serif';
       ctx.textAlign = 'center'; ctx.fillText('AUTOFAC', S / 2, S / 2 - 2);
       ctx.fillStyle = '#c9c2ae'; ctx.font = '500 11px "IBM Plex Sans KR", sans-serif';
-      ctx.fillText('본부 · 납품', S / 2, S / 2 + 16);
+      ctx.fillText(`${WORLDS[worldId()].hub} · 납품`, S / 2, S / 2 + 16);
       ctx.textAlign = 'left';
       break;
     }
@@ -713,11 +807,11 @@ function lvPips(ctx, b) {
 
 // 밤 조명 · 날씨 효과 (화면 좌표)
 let lightCanvas = null;
-const LIGHT = { droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
+const LIGHT = { refinery: 1.8, launchpad: 2.5, droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
 function lightOf(b) {
   const r = LIGHT[b.t];
   if (!r) return 0;
-  if (b.t === 'hub' || b.t === 'station' || b.t === 'droneport') return r;
+  if (b.t === 'hub' || b.t === 'station' || b.t === 'droneport' || b.t === 'launchpad') return r;
   if (b.t === 'lamp') return b.st === 'work' ? r : 0;
   if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen') return b.burn > 0 ? r : 0;
   return b.st === 'work' ? r : 0;

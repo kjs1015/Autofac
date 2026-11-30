@@ -9,6 +9,8 @@
   function resize() {
     view.dpr = Math.min(2, window.devicePixelRatio || 1);
     view.w = cv.clientWidth; view.h = cv.clientHeight;
+    const tb = document.getElementById('toolbar');
+    if (tb) document.documentElement.style.setProperty('--tb-h', tb.offsetHeight + 'px');
     cv.width = Math.round(view.w * view.dpr);
     cv.height = Math.round(view.h * view.dpr);
     clampCam(cv);
@@ -77,6 +79,8 @@
     document.getElementById('btnStock').addEventListener('click', stockSheet);
     document.getElementById('btnMenu').addEventListener('click', menuSheet);
     document.getElementById('btnReq').addEventListener('click', contractSheet);
+    document.getElementById('btnAlert').addEventListener('click', alertSheet);
+    setupMini();
     document.getElementById('wxChip').addEventListener('click', wxSheet);
     document.getElementById('gradeChip').addEventListener('click', achSheet);
     document.getElementById('sheet').addEventListener('click', onSheetClick);
@@ -106,6 +110,7 @@
       if (Cloud.checked) cloudSave(camState());
     })();
 
+    let alertAcc = 0;
     let last = performance.now(), acc = 0, uiAcc = 0, saveAcc = 0, cloudAcc = 0;
     const STEP = 1 / 20;
     function frame(now) {
@@ -114,8 +119,11 @@
       acc += dt;
       while (acc >= STEP) { tick(STEP); acc -= STEP; }
       uiAcc += dt; saveAcc += dt; cloudAcc += dt;
+      alertAcc += dt;
+      if (alertAcc > 1) { alertAcc = 0; computeAlerts(); }
       if (uiAcc > 0.3) {
         uiAcc = 0;
+        renderMini(view);
         renderGoal();
         renderStatus();
         refreshAffordable();
@@ -155,6 +163,8 @@
         contractSheet();
         break;
       }
+      case 'alert': jumpToAlert(m.dataset.k); break;
+      case 'travel': travelTo(m.dataset.id); break;
       case 'toggle-night': G.settings.noNight = !G.settings.noNight; wxSheet(); break;
       case 'center': centerOnHub(); closeSheet(); break;
       case 'save': {

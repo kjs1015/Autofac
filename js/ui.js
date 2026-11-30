@@ -377,7 +377,7 @@ const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(
 const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump',
   'lamp', 'tree', 'flowerbed', 'flag']);
 const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
-  'pump', 'mixer', 'station', 'lamp', 'droneport']);
+  'pump', 'mixer', 'station', 'lamp', 'droneport', 'pumpjack', 'refinery', 'launchpad']);
 
 function renderInspect() {
   const b = UI.sel;
@@ -391,6 +391,7 @@ function renderInspect() {
     h += `<h3>창고</h3><div class="chips">${chips(G.stock)}</div>
       <h3>손으로 녹이기</h3><p class="desc">광석 2개로 주괴 1개를 만듭니다. 막혔을 때 쓰세요.</p>
       <div class="row"><button class="act" data-act="smelt-iron">철광석 2 → 철 주괴</button><button class="act" data-act="smelt-copper">구리광석 2 → 구리 주괴</button></div>`;
+    if (canTravel()) h += travelButtons();
   } else {
     if (HAS_STATUS.has(b.t)) {
       let txt = ST_TEXT[b.st] || '';
@@ -426,6 +427,19 @@ function renderInspect() {
     }
     if ((b.t === 'waterwheel' || b.t === 'pump') && !b.water) h += `<p class="kv"><em>물에 닿아 있지 않아요</em></p>`;
     if (b.t === 'waterwheel' || b.t === 'windmill') h += `<p class="kv">지금 회전력 <b>${capOf(b)}</b> · 날씨 ${esc(WEATHER[weather().k].n)}</p>`;
+    const on = oilNet(b);
+    if (on) {
+      const pct = on.use ? Math.min(100, on.sup / on.use * 100) : (on.sup ? 100 : 0);
+      h += `<h3>원유</h3>
+        <div class="meter oil ${on.use && on.ratio < 1 ? 'bad' : ''}"><b style="width:${pct}%"></b></div>
+        <p class="kv">펌프 <b>${on.sup}</b> / 정제소 사용 <b>${on.use}</b> (초당)</p>`;
+    }
+    if (b.t === 'launchpad') {
+      h += `<h3>로켓 조립</h3><div class="chips">${Object.keys(ROCKET).map(k => itemChip(k, `${Math.min(b.inv[k] || 0, ROCKET[k])}/${ROCKET[k]}`)).join('')}</div>
+        <p class="kv">발사 ${ex().stats.launches || 0}회 · 성공할 때마다 크레딧 1000</p>
+        <div class="row tight">${b.launch ? '<button class="act" disabled>발사 중…</button>' : `<button class="act ${rocketReady(b) ? 'go' : ''}" data-act="launch" ${rocketReady(b) ? '' : 'aria-disabled="true"'}>${rocketReady(b) ? '발사' : '재료를 다 넣으면 발사할 수 있어요'}</button>`}</div>`;
+      if (canTravel()) h += travelButtons();
+    }
     if (b.t === 'droneport') {
       h += `<h3>기지 종류</h3><div class="row tight">
         <button class="act ${b.mode === 'send' ? 'on' : ''}" data-act="dmode" data-id="send">보내기</button>
@@ -517,6 +531,144 @@ function renderRuin(r) {
   el.querySelectorAll('canvas[data-item]').forEach(cv => drawItemIcon(cv, cv.dataset.item, 18));
 }
 
+function travelButtons() {
+  const cur = worldId();
+  return `<h3>행성 이동</h3><p class="kv">지금 <b>${esc(WORLDS[cur].n)}</b>. 창고·목표·업적은 함께 쓰고, 공장은 행성마다 따로예요.</p>
+    <div class="row tight">${Object.keys(WORLDS).filter(k => k !== cur).map(k => `<button class="act" data-act="travel" data-m="travel" data-id="${k}">${esc(WORLDS[k].n)}로 이동</button>`).join('')}</div>`;
+}
+function travelTo(id) {
+  const c = switchWorld(id, { x: cam.x, y: cam.y, z: cam.z });
+  closeInspect(); closeSheet();
+  if (c && isFinite(c.x)) { cam.x = c.x; cam.y = c.y; cam.z = +c.z || 1; }
+  else { const hc = hubCenter(); cam.x = hc.x; cam.y = hc.y; cam.z = 1; }
+  miniBase = null;
+  renderBuildList(); renderGoal();
+  saveLocal({ x: Math.round(cam.x), y: Math.round(cam.y), z: cam.z });
+  toast(`${WORLDS[id].n}에 도착했어요`, 'good');
+}
+
+// ── 알림 센터 ────────────────────────────────────────────
+const NOPOWER_TEXT = { station: '레일 연결 없음', pump: '물에 닿지 않음', droneport: '충전 못 함 또는 받을 곳 없음', pumpjack: '회전력 부족',
+  refinery: '전기나 원유 부족', mixer: '회전력이나 물 부족', edrill: '전기 부족', efurnace: '전기 부족', assembler: '전기 부족', alloy: '전기 부족' };
+let alertGroups = [];
+const alertPos = {};
+function computeAlerts() {
+  const groups = new Map();
+  const add = (key, label, target, kind) => {
+    if (!groups.has(key)) groups.set(key, { key, label, list: [], kind: kind || 'bad' });
+    if (target) groups.get(key).list.push(target);
+  };
+  for (const b of G.list) {
+    const bad = (b.st === 'nofuel' || b.st === 'nopower' || b.st === 'full') && HAS_STATUS.has(b.t) && b.t !== 'lamp' && b.t !== 'launchpad'
+      && !(b.t === 'droneport' && b.mode === 'recv');
+    b._bad = bad ? (b._bad || 0) + 1 : 0;
+    if (b._bad < 5) continue;
+    const txt = b.st === 'nofuel' ? '석탄 필요' : b.st === 'full' ? '출구가 막힘' : (NOPOWER_TEXT[b.t] || '동력 부족');
+    add(`${b.t}:${b.st}`, `${BUILD[b.t].n} · ${txt}`, b);
+  }
+  for (const n of G.kin) if (!n.ok && n.load > 0 && n.cap > 0) add('overload', '회전력 과부하', n.m.find(b => BUILD[b.t].load) || n.m[0]);
+  for (const n of G.elec) if (n.use > 0 && n.ratio < 1 && n.gen > 0) add('lowpower', '전력 부족 · 기계가 느려짐', n.m.find(b => BUILD[b.t].use) || n.m[0]);
+  for (const b of G.list) if (b.t === 'launchpad' && rocketReady(b) && !b.launch) add('launch', '로켓 발사 준비 완료', b, 'good');
+  const rc = readyContracts();
+  if (rc) add('contracts', `납품할 수 있는 의뢰 ${rc}개`, null, 'good');
+  for (const r of ruins()) {
+    if (r.done) continue;
+    const c = RUIN_COST[r.t];
+    if (Object.keys(c).every(k => (G.stock[k] || 0) >= c[k])) add('ruins', '고칠 수 있는 유적', { ruin: r, x: r.x, y: r.y }, 'good');
+  }
+  alertGroups = [...groups.values()];
+  const n = alertGroups.length, badge = $('#alertBadge');
+  badge.hidden = !n; badge.textContent = n;
+  badge.classList.toggle('calm', alertGroups.every(g => g.kind === 'good'));
+}
+function alertSheet() {
+  computeAlerts();
+  const rows = alertGroups.map(g => `<li class="al ${g.kind}"><button data-m="alert" data-k="${esc(g.key)}">
+      <span class="dot"></span><span class="lb">${esc(g.label)}</span><span class="ct">${g.list.length ? `${g.list.length}곳 · 가 보기` : '열기'}</span></button></li>`).join('');
+  openSheet(`<h2>알림</h2><p class="desc">5초 넘게 멈춰 있는 기계와 챙길 일을 모았어요. 누르면 그곳으로 이동하고, 다시 누르면 다음 곳으로 갑니다.</p>
+    <ul class="alerts">${rows || '<li class="none">문제없이 잘 돌아가고 있어요</li>'}</ul>`, 'alerts');
+}
+function jumpToAlert(key) {
+  const g = alertGroups.find(x => x.key === key);
+  if (!g) return;
+  if (key === 'contracts') { contractSheet(); return; }
+  if (!g.list.length) return;
+  const i = (alertPos[key] || 0) % g.list.length;
+  alertPos[key] = i + 1;
+  const t = g.list[i];
+  cam.x = t.x * TS + 20; cam.y = t.y * TS + 20;
+  if (cam.z < 0.8) cam.z = 1;
+  closeSheet();
+  openInspect(t);
+}
+
+// ── 미니맵 ───────────────────────────────────────────────
+let miniBase = null, miniKey = '';
+const MINI_PX = 2;
+function miniColors(i) {
+  const t = G.terrain[i], o = G.ore[i], red = worldId() === 'red';
+  if (t === 1) return [36, 86, 110];
+  if (t === 2) return red ? [52, 28, 22] : [70, 70, 66];
+  if (o === OIL) return [18, 13, 10];
+  if (o) { const c = ORE_TINT[o]; return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }
+  return red ? [113, 64, 46] : [61, 87, 56];
+}
+function buildMiniBase() {
+  const c = document.createElement('canvas');
+  c.width = G.W; c.height = G.H;
+  const x = c.getContext('2d'), img = x.createImageData(G.W, G.H);
+  for (let i = 0; i < G.W * G.H; i++) {
+    const [r, g, b] = miniColors(i);
+    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  miniBase = c;
+  miniKey = worldId() + G.seed + G.W;
+}
+function renderMini(view) {
+  const wrap = $('#miniWrap');
+  const off = !!G.settings.noMini;
+  wrap.hidden = off;
+  $('#btnMini').classList.toggle('on', !off);
+  if (off) return;
+  const cv = $('#mini');
+  const size = cv.clientWidth, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(size * dpr)) { cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr); }
+  if (!miniBase || miniKey !== worldId() + G.seed + G.W) buildMiniBase();
+  const ctx = cv.getContext('2d'), s = cv.width / G.W;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(miniBase, 0, 0, cv.width, cv.height);
+  for (const b of G.list) {
+    if (b.t === 'hub') continue;
+    ctx.fillStyle = GROUND_TYPES.has(b.t) ? 'rgba(200,205,210,0.75)' : (b._bad >= 5 ? '#e0574b' : '#d9a441');
+    ctx.fillRect(b.x * s, b.y * s, Math.max(1.5, s), Math.max(1.5, s));
+  }
+  for (const r of ruins()) {
+    ctx.fillStyle = r.done ? '#7cc17f' : '#e0843f';
+    ctx.beginPath(); ctx.arc((r.x + 0.5) * s, (r.y + 0.5) * s, Math.max(2, s * 1.2), 0, 7); ctx.fill();
+  }
+  if (G.hub) { ctx.fillStyle = '#f2c14e'; ctx.fillRect(G.hub.x * s - 1, G.hub.y * s - 1, 3 * s + 2, 3 * s + 2); }
+  const vw = view.w / cam.z / TS, vh = view.h / cam.z / TS;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, dpr);
+  ctx.strokeRect((cam.x / TS - vw / 2) * s, (cam.y / TS - vh / 2) * s, vw * s, vh * s);
+}
+function setupMini() {
+  const cv = $('#mini');
+  const go = e => {
+    const r = cv.getBoundingClientRect();
+    cam.x = (e.clientX - r.left) / r.width * G.W * TS;
+    cam.y = (e.clientY - r.top) / r.height * G.H * TS;
+    e.stopPropagation();
+  };
+  let down = false;
+  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); go(e); });
+  cv.addEventListener('pointermove', e => { if (down) go(e); });
+  cv.addEventListener('pointerup', () => { down = false; });
+  cv.addEventListener('pointercancel', () => { down = false; });
+  $('#btnMini').addEventListener('click', () => { G.settings.noMini = !G.settings.noMini; renderMini({ w: 0, h: 0 }); });
+}
+
 function setupInspect() {
   $('#inspect').addEventListener('click', e => {
     const a = e.target.closest('[data-act]');
@@ -537,6 +689,8 @@ function setupInspect() {
         renderInspect(); break;
       }
       case 'upgrade': { const err = doUpgrade(b); toast(err || `레벨 ${b.lv}로 올렸어요`, err ? 'bad' : 'good'); G.dirty = true; renderInspect(); refreshAffordable(); break; }
+      case 'launch': { const err = startLaunch(b); if (err) toast(err, 'bad'); renderInspect(); break; }
+      case 'travel': travelTo(a.dataset.id); break;
       case 'dmode': setDroneMode(b, a.dataset.id); renderInspect(); break;
       case 'dtgt': b.tgt = a.dataset.id; renderInspect(); break;
       case 'mode': if (b.mode !== a.dataset.id) { resetCart(b); b.mode = a.dataset.id; b.cart = null; G.dirty = true; } renderInspect(); break;
@@ -614,6 +768,9 @@ function helpSheet() {
     <li><b>유적.</b> 지도 곳곳의 <i>유적</i>을 눌러 재료를 넣고 고치면 크레딧과 귀한 재료를 줘요.</li>
     <li><b>물.</b> 물가에 <i>펌프</i>를 놓고 <i>파이프</i>로 증기 엔진이나 화력 발전기에 이으면 출력이 50% 올라요. <i>혼합기</i>는 물로 콘크리트를 만듭니다.</li>
     <li><b>드론.</b> <i>드론 기지</i>를 <i>보내기</i>로 두면 컨베이어로 받은 물건을 40칸 안의 <i>받기</i> 기지로 날라 줘요. <i>연료 보급</i>으로 두면 주변 용광로·증기 엔진·화력 발전기에 석탄을 채워 줘요. 전선으로 전기를 이어 충전해야 합니다.</li>
+    <li><b>원유.</b> 검은 웅덩이(<i>유정</i>) 위에 <i>원유 펌프</i>를 놓고 회전력을 이어요. <i>송유관</i>으로 <i>정제소</i>에 보내면 석탄과 함께 플라스틱이나 로켓 연료를 만들어요. 플라스틱으로 회로를 두 배로 만들 수도 있어요.</li>
+    <li><b>우주.</b> 엔딩 뒤 <i>우주 발사대</i>가 열려요. 로켓 부품·로켓 연료·자동화 코어를 넣고 쏘면 <i>붉은 행성</i>으로 갈 수 있어요.</li>
+    <li><b>알림과 미니맵.</b> 위쪽 <i>알림</i>은 멈춘 기계와 챙길 일을 모아 보여 주고, 누르면 그곳으로 데려가요. 왼쪽 아래 <i>미니맵</i>을 누르면 그 자리로 이동해요.</li>
     <li><b>화물 레일.</b> <i>싣는 역</i>과 <i>내리는 역</i>을 레일로 한 줄로 이으면 화차가 알아서 오가며 물건을 옮겨요. 먼 광맥에서 본부까지 나를 때 쓰세요.</li>
   </ol>
   <p class="desc">조작: 한 손가락으로 끌어 이동, 두 손가락으로 확대. 키보드는 R 회전, X 철거, Esc 취소. 진행 상황은 자동 저장됩니다(메뉴 → 저장).</p>`, 'help');
@@ -654,6 +811,7 @@ function menuSheet() {
       <button class="act" data-m="center">본부로 이동</button>
     </div>
     ${saveSection()}
+    ${canTravel() ? travelButtons() : ''}
     <h3 class="sh">새 게임</h3>
     <div class="menu"><button class="act danger" data-m="reset">새 게임 시작…</button></div>
     <div class="confirm" id="resetConfirm" hidden>

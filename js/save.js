@@ -122,7 +122,16 @@ function applySave(raw) {
   G.extra = isObj(s.extra) ? s.extra : {};
   G.orphans = Array.isArray(s.orphans) ? s.orphans.slice() : [];
 
-  for (const row of Array.isArray(s.b) ? s.b : []) {
+  loadBuildingRows(s.b);
+  refreshUnlocks();
+  initFeatures();
+  G.dirty = true;
+  return s;
+}
+
+// 건물 목록(저장 형식의 b 배열)을 지금 지도에 놓는다
+function loadBuildingRows(rows) {
+  for (const row of Array.isArray(rows) ? rows : []) {
     if (!Array.isArray(row)) continue;
     const [t, x, y, d, st] = row;
     if (!BUILD[t] || t === 'hub') { G.orphans.push(row); continue; }   // 모르는 건물은 버리지 않고 보관
@@ -160,10 +169,6 @@ function applySave(raw) {
     G.grid[idx(b.x, b.y)] = b;
     G.list.push(b);
   }
-  refreshUnlocks();
-  initFeatures();
-  G.dirty = true;
-  return s;
 }
 
 // 첫 버전(형식 v1) 저장을 v2로 옮긴다
