@@ -215,6 +215,8 @@ function canReplace(t, old) { return !!(old && REPLACE[t] && REPLACE[t].includes
 // 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있다
 function canStack(t, old) {
   if (!old) return false;
+  if (t === 'cable') return !BUILD[old.t].elec && !old.cb && old.t !== 'hub';          // 건물 아래로 전선
+  if (old.t === 'cable' && t !== 'cable' && !BUILD[t].floor && t !== 'shaft') return true; // 전선 위에 건물
   if (t === 'shaft' && isBeltT(old.t) && old.sh == null) return true;
   if (isBeltT(t) && old.t === 'shaft') return true;
   return false;
@@ -224,6 +226,23 @@ function build(t, x, y, dir) {
   const err = canPlace(t, x, y);
   if (err) return err;
   const old = at(x, y);
+  if (old && canStack(t, old) && t === 'cable') {
+    for (const k in BUILD.cable.cost) G.stock[k] -= BUILD.cable.cost[k];
+    old.cb = true; G.dirty = true;
+    undoNote({ op: 'cableOn', x, y });
+    return null;
+  }
+  if (old && canStack(t, old) && old.t === 'cable') {
+    // 전선 칸에 건물: 전선은 건물 아래에 그대로 남는다(전기 건물이면 스스로 전기를 전하므로 전선 반환)
+    G.grid[idx(x, y)] = null; G.list.splice(G.list.indexOf(old), 1);
+    const err = build(t, x, y, dir);
+    const nb = at(x, y);
+    if (err || !nb) { G.grid[idx(x, y)] = old; G.list.push(old); return err || '설치하지 못했어요'; }
+    if (BUILD[t].elec) for (const k in BUILD.cable.cost) refund(k, BUILD.cable.cost[k]);
+    else nb.cb = true;
+    G.dirty = true;
+    return null;
+  }
   if (old && canStack(t, old)) {
     if (t === 'shaft') {                                   // 컨베이어 아래에 축 깔기
       for (const k in BUILD.shaft.cost) G.stock[k] -= BUILD.shaft.cost[k];
@@ -269,6 +288,11 @@ function build(t, x, y, dir) {
   const b = makeB(t, x, y, dir);
   if (t === 'ubelt') b.ro = tunnelRole(x, y, dir);
   if (t === 'chaindrive') { const n = nearestChain(b); if (n) b.lk = `${n.x},${n.y}`; }
+  if (t === 'pole') {   // 가장 가까운 전신주(10칸 안)와 전선 하나를 자동으로 건다
+    let best = null, bd = 10.5;
+    for (const o of G.list) if (o.t === 'pole') { const d = Math.hypot(o.x - x, o.y - y); if (d < bd) { best = o; bd = d; } }
+    if (best) b.wi = [`${best.x},${best.y}`];
+  }
   G.grid[idx(x, y)] = b;
   G.list.push(b);
   G.dirty = true;
@@ -300,6 +324,7 @@ function demolish(x, y) {
   b.out.forEach(it => refund(it, 1));
   if (b.item) refund(b.item, 1);
   if (b.sh != null) for (const k in BUILD.shaft.cost) refund(k, BUILD.shaft.cost[k]);
+  if (b.t === 'pole') for (const o of G.list) if (o.wi) o.wi = o.wi.filter(k => k !== `${x},${y}`);
   if (b.xh) refund(b.xh.it, 1);
   if (b.xv) refund(b.xv.it, 1);
   if (b.fuel) refund('coal', b.fuel);
@@ -309,6 +334,10 @@ function demolish(x, y) {
   if (b.t === 'droneport') droneRefund(b);
   G.grid[idx(x, y)] = null;
   G.list.splice(G.list.indexOf(b), 1);
+  if (b.cb) {   // 건물 아래 전선은 남긴다
+    const c = makeB('cable', x, y, 0);
+    G.grid[idx(x, y)] = c; G.list.push(c);
+  }
   G.dirty = true;
   return b;
 }
@@ -323,7 +352,31 @@ function kinSide(b, d) {
   if (b.sh != null && isBeltT(b.t)) return (d & 1) === (b.sh & 1);
   return true;
 }
-const CHAIN_RANGE = 12, POLE_MACHINE = 4.5, POLE_POLE = 8.5;
+const CHAIN_RANGE = 12, POLE_MACHINE = 4.5, WIRE_RANGE = 16;
+// 전신주끼리 걸린 공중 전선 (b.wi = ["x,y", ...], 한쪽에만 적어 둔다)
+function wireTargets(b) {
+  const out = [];
+  for (const k of b.wi || []) {
+    const [x, y] = k.split(',').map(Number);
+    const t = at(x, y);
+    if (t && t.t === 'pole' && t !== b && Math.hypot(t.x - b.x, t.y - b.y) <= WIRE_RANGE) out.push(t);
+  }
+  return out;
+}
+const hasWire = (a, b) => (a.wi || []).includes(`${b.x},${b.y}`) || (b.wi || []).includes(`${a.x},${a.y}`);
+function toggleWire(a, b) {
+  if (a === b || a.t !== 'pole' || b.t !== 'pole') return '전신주끼리만 이을 수 있어요';
+  if (Math.hypot(a.x - b.x, a.y - b.y) > WIRE_RANGE) return `전선은 ${WIRE_RANGE}칸까지만 걸 수 있어요`;
+  if (hasWire(a, b)) {
+    a.wi = (a.wi || []).filter(k => k !== `${b.x},${b.y}`);
+    b.wi = (b.wi || []).filter(k => k !== `${a.x},${a.y}`);
+    G.dirty = true;
+    return 'cut';
+  }
+  (a.wi = a.wi || []).push(`${b.x},${b.y}`);
+  G.dirty = true;
+  return null;
+}
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function chainTarget(b) {
   if (!b.lk) return null;
@@ -342,7 +395,9 @@ function addLink(map, a, b) {
   if (!map.has(b)) map.set(b, []);
   map.get(a).push(b); map.get(b).push(a);
 }
-const elecSide = b => !!BUILD[b.t].elec;
+// 땅에 깐 전선은 다른 건물 아래로 지나갈 수 있다(b.cb). 그런 칸도 전기를 전한다
+const elecCapable = b => !!BUILD[b.t].elec || !!b.cb;
+const elecSide = b => elecCapable(b);
 const fluidSide = b => !!BUILD[b.t].fluid;
 const oilSide = b => !!BUILD[b.t].oil;
 
@@ -354,15 +409,15 @@ function rebuildNets() {
   for (const b of G.list) {
     if (b.t === 'chaindrive') { const t = chainTarget(b); if (t) addLink(CHAIN_LINKS, b, t); }
     if (b.t === 'pole') poles.push(b);
-    else if (BUILD[b.t].elec) elecs.push(b);
+    else if (elecCapable(b)) elecs.push(b);
   }
   for (let i = 0; i < poles.length; i++) {
-    for (let j = i + 1; j < poles.length; j++) if (dist2(poles[i], poles[j]) <= POLE_POLE) addLink(POLE_LINKS, poles[i], poles[j]);
+    for (const t of wireTargets(poles[i])) addLink(POLE_LINKS, poles[i], t);
     for (const e of elecs) if (dist2(poles[i], e) <= POLE_MACHINE) addLink(POLE_LINKS, poles[i], e);
   }
   for (const b of G.list) {
     if (kinCapable(b) && b.kn < 0) flood(b, 'kn', G.kin, kinSide, { ang: 0 }, CHAIN_LINKS);
-    if (BUILD[b.t].elec && b.en < 0) flood(b, 'en', G.elec, elecSide, { ratio: 0 }, POLE_LINKS);
+    if (elecCapable(b) && b.en < 0) flood(b, 'en', G.elec, elecSide, { ratio: 0 }, POLE_LINKS);
     if (BUILD[b.t].fluid && b.fn < 0) flood(b, 'fn', G.fl, fluidSide, { ratio: 0 });
     if (BUILD[b.t].oil && b.on < 0) flood(b, 'on', G.oil, oilSide, { ratio: 0 });
   }

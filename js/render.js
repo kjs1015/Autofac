@@ -548,7 +548,7 @@ function drawBuilding(ctx, b, icon) {
       for (let d = 0; d < 4; d++) {
         if (icon) { if (d === 0 || d === 2) sides.push(d); continue; }
         const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
-        if (nb && BUILD[nb.t].elec) sides.push(d);
+        if (nb && elecCapable(nb)) sides.push(d);
       }
       for (const pass of [0, 1]) {
         ctx.strokeStyle = pass ? PAL.copper : '#2a1a10'; ctx.lineWidth = pass ? 3 : 6;
@@ -1009,6 +1009,26 @@ function render(ctx, cam, view, ui) {
     ctx.restore();
   }
 
+  // 건물 아래로 지나가는 전선 (건물 위에 얇게 표시)
+  ctx.lineCap = 'round';
+  for (const b of G.list) {
+    if (!b.cb || !vis(b)) continue;
+    const cx = b.x * TS + 20, cy = b.y * TS + 20;
+    for (const pass of [0, 1]) {
+      ctx.strokeStyle = pass ? 'rgba(207,116,60,0.95)' : 'rgba(30,18,10,0.7)'; ctx.lineWidth = pass ? 2 : 4;
+      ctx.beginPath();
+      let any = false;
+      for (let d = 0; d < 4; d++) {
+        const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+        if (nb && elecCapable(nb)) { ctx.moveTo(cx, cy); ctx.lineTo(cx + DIRS[d][0] * 20, cy + DIRS[d][1] * 20); any = true; }
+      }
+      if (!any) { ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy); }
+      ctx.stroke();
+    }
+    ctx.fillStyle = elecNet(b) && elecNet(b).gen > 0 ? '#f3c76b' : '#6b4a33';
+    ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 7); ctx.fill();
+  }
+
   // 체인과 전선
   ctx.lineCap = 'round';
   for (const [a, list] of CHAIN_LINKS) for (const o of list) {
@@ -1029,6 +1049,7 @@ function render(ctx, cam, view, ui) {
     if (a.t !== 'pole') continue;
     for (const o of list) {
       if (o.t === 'pole' && (a.x > o.x || (a.x === o.x && a.y >= o.y))) continue;
+      if (o.t === 'cable' || (o.t !== 'pole' && o.cb && !BUILD[o.t].elec)) continue;   // 전선 칸에는 선을 그리지 않는다
       if (!vis(a) && !vis(o)) continue;
       const ax = a.x * TS + 20, ay = a.y * TS + 9, bx = o.x * TS + (o.w ? 60 : 20), by = o.y * TS + (o.t === 'pole' ? 9 : 20);
       const live = elecNet(a) && elecNet(a).gen > 0;
@@ -1061,6 +1082,17 @@ function render(ctx, cam, view, ui) {
   }
 
   drawDrones(ctx, vis);
+
+  // 전선 잇기: 시작 전신주의 범위
+  if (ui.wireFrom && G.list.includes(ui.wireFrom)) {
+    const p = ui.wireFrom;
+    ctx.strokeStyle = 'rgba(207,116,60,0.8)'; ctx.lineWidth = 2 / Math.max(0.6, z); ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.arc(p.x * TS + 20, p.y * TS + 20, WIRE_RANGE * TS, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    for (const o of G.list) if (o.t === 'pole' && o !== p && Math.hypot(o.x - p.x, o.y - p.y) <= WIRE_RANGE) {
+      ctx.strokeStyle = hasWire(p, o) ? 'rgba(224,87,75,0.9)' : 'rgba(242,210,122,0.9)'; ctx.lineWidth = 2.5;
+      ctx.strokeRect(o.x * TS + 2, o.y * TS + 2, TS - 4, TS - 4);
+    }
+  }
 
   // 끌기 미리보기 (L자 길)
   if (ui.ghost) {

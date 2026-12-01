@@ -243,6 +243,17 @@ function setupInput(cv) {
   function onTap(x, y) {
     if (!inMap(x, y)) return;
     const b = at(x, y);
+    if (UI.wireFrom) {   // 전선 잇기 중: 다른 전신주를 누르면 걸고, 다른 곳을 누르면 끝낸다
+      const from = UI.wireFrom;
+      if (b && b.t === 'pole' && b !== from && G.list.includes(from)) {
+        const r = toggleWire(from, b);
+        toast(r === 'cut' ? '전선을 끊었어요' : r || '전선을 걸었어요', r && r !== 'cut' ? 'bad' : 'good');
+        openInspect(from);
+        return;
+      }
+      UI.wireFrom = null;
+      if (b === from) { openInspect(from); return; }
+    }
     if (UI.tool === 'del') { removeAt(x, y, false); return; }
     const ruin = ruinAt(x, y);
     if (ruin) { openInspect({ ruin, x: ruin.x, y: ruin.y }); return; }
@@ -501,7 +512,7 @@ function openInspect(b) {
   $('#inspect')._h = '';
   renderInspect();
 }
-function closeInspect() { UI.sel = null; $('#inspect').hidden = true; $('#inspect')._h = ''; }
+function closeInspect() { UI.wireFrom = null; UI.sel = null; $('#inspect').hidden = true; $('#inspect')._h = ''; }
 
 function itemChip(k, n) {
   return `<span class="chip"><canvas data-item="${esc(k)}"></canvas>${esc(itemName(k))}${n !== undefined ? ` <b>${n}</b>` : ''}</span>`;
@@ -596,8 +607,12 @@ function renderInspect() {
     }
     if (b.t === 'pole') {
       const links = POLE_LINKS.get(b) || [];
-      h += `<p class="kv">이어진 전신주 <b>${links.filter(o => o.t === 'pole').length}</b> · 전기 기계 <b>${links.filter(o => o.t !== 'pole').length}</b></p>`;
+      const wires = links.filter(o => o.t === 'pole');
+      h += `<p class="kv">공중 전선 <b>${wires.length}</b>개 · 반경 ${Math.floor(POLE_MACHINE)}칸 안 전기 기계 <b>${links.filter(o => o.t !== 'pole').length}</b>대</p>
+        <div class="row tight"><button class="act ${UI.wireFrom === b ? 'on' : ''}" data-act="wire">${UI.wireFrom === b ? '이을 전신주를 누르세요 (다시 누르면 취소)' : '전선 잇기'}</button></div>` +
+        (wires.length ? `<div class="targets">${wires.map(o => `<button class="act" data-act="unwire" data-id="${o.x},${o.y}">${Math.round(Math.hypot(o.x - b.x, o.y - b.y))}칸 전선 끊기</button>`).join('')}</div>` : '');
     }
+    if (b.cb) h += `<p class="kv">아래로 전선이 지나가요. 이 건물을 철거해도 전선은 남아요.</p>`;
     if (b.t === 'droneport') {
       h += `<h3>기지 종류</h3><div class="row tight">
         <button class="act ${b.mode === 'send' ? 'on' : ''}" data-act="dmode" data-id="send">보내기</button>
@@ -849,6 +864,8 @@ function setupInspect() {
       case 'upgrade': { const err = doUpgrade(b); toast(err || `레벨 ${b.lv}로 올렸어요`, err ? 'bad' : 'good'); G.dirty = true; renderInspect(); refreshAffordable(); break; }
       case 'launch': { const err = startLaunch(b); if (err) toast(err, 'bad'); renderInspect(); break; }
       case 'travel': travelTo(a.dataset.id); break;
+      case 'wire': UI.wireFrom = UI.wireFrom === b ? null : b; renderInspect(); break;
+      case 'unwire': { const [x, y] = a.dataset.id.split(',').map(Number); const o = at(x, y); if (o) toggleWire(b, o); renderInspect(); break; }
       case 'chain': b.lk = a.dataset.id || null; G.dirty = true; renderInspect(); break;
       case 'ro': b.ro = a.dataset.id; G.dirty = true; renderInspect(); break;
       case 'dmode': setDroneMode(b, a.dataset.id); renderInspect(); break;
@@ -923,7 +940,7 @@ function helpSheet() {
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
     <li><b>컨베이어 합치기와 교차.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌고 멈추면 합쳐지고, 그대로 가로질러 지나가면 겹친 칸이 <i>교차 컨베이어</i>가 되어 두 줄이 섞이지 않고 지나가요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
-    <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 전선 없이 전기를, <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
+    <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
     <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>
     <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 같은 기계(용광로, 드릴, 분쇄기, 압착기 등)를 같은 방향으로 나란히 붙이면 물건이 옆 기계를 통과해 줄 끝 너머로 나가요.</li>

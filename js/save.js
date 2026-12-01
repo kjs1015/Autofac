@@ -61,6 +61,8 @@ function encodeBuilding(b) {
   if (b.sh != null) s.sh = b.sh;
   if (b.lk) s.lk = b.lk;
   if (b.ro) s.ro = b.ro;
+  if (b.cb) s.cb = 1;
+  if (b.wi && b.wi.length) s.wi = b.wi.slice();
   if (b.t === 'crossbelt' && (b.xh || b.xv)) {
     s.xl = {};
     if (b.xh) s.xl.h = { it: b.xh.it, d: b.xh.d, p: r3(b.xh.p) };
@@ -162,6 +164,8 @@ function loadBuildingRows(rows) {
       if ((st.sh === 0 || st.sh === 1) && isBeltT(b.t)) b.sh = st.sh;
       if (typeof st.lk === 'string' && b.t === 'chaindrive') b.lk = st.lk;
       if ((st.ro === 'in' || st.ro === 'out') && b.t === 'ubelt') b.ro = st.ro;
+      if (st.cb && !BUILD[b.t].elec) b.cb = true;
+      if (Array.isArray(st.wi) && b.t === 'pole') b.wi = st.wi.filter(k => typeof k === 'string');
       if (isObj(st.xl)) {
         const lane = o => isObj(o) && typeof o.it === 'string' ? { it: o.it, d: (o.d | 0) & 3, p: Math.min(1, +o.p || 0) } : null;
         b.xh = lane(st.xl.h); b.xv = lane(st.xl.v);

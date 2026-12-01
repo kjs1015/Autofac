@@ -37,10 +37,15 @@ function undoLast() {
         if (st.mode) b.mode = st.mode;
         if (st.tgt) b.tgt = st.tgt;
         if (st.lk) b.lk = st.lk;
+        if (st.wi) b.wi = st.wi.slice();
+        if (st.cb && !b.cb && build('cable', x, y, 0)) failed++;
         if (st.ro) b.ro = st.ro;
         if (st.sh != null && build('shaft', x, y, st.sh)) failed++;
         for (let l = 1; l < (st.lv || 1); l++) if (doUpgrade(b)) { failed++; break; }
       }
+    } else if (op.op === 'cableOn') {
+      const b = at(op.x, op.y);
+      if (b && b.cb) { b.cb = false; for (const k in BUILD.cable.cost) refund(k, BUILD.cable.cost[k]); G.dirty = true; }
     } else if (op.op === 'shaftOn') {
       const b = at(op.x, op.y);
       if (b && b.sh != null) { b.sh = null; for (const k in BUILD.shaft.cost) refund(k, BUILD.shaft.cost[k]); }
