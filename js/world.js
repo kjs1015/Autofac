@@ -765,6 +765,12 @@ function findRecipe(b) {
 function machineTick(b, dt, speed) {
   if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
   const def = BUILD[b.t];
+  // 레시피가 바뀌어 더는 안 쓰는 재료가 남아 있으면 창고로 돌려보낸다 (설치한 기계를 손대지 않아도 되게)
+  if (def.recipes && !b.cur) {
+    const used = new Set();
+    for (const r of recipeList(b)) for (const k in r.in) used.add(k);
+    for (const k in b.inv) if (b.inv[k] > 0 && !used.has(k)) { refund(k, b.inv[k]); delete b.inv[k]; }
+  }
   if (!b.cur) {
     if (b.out.length >= 4) { b.st = 'full'; return; }
     const r = findRecipe(b);
