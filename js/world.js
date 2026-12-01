@@ -785,7 +785,7 @@ function machineTick(b, dt, speed) {
   }
   if (b.t === 'furnace') {
     shareFuel(b, dt);
-    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += def.fuel; }
+    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += def.fuel * fuelMul(); }
     speed = b.burn > 0 ? 1 : 0;
     if (speed > 0) b.burn = Math.max(0, b.burn - dt);
     if (!speed) { b.st = 'nofuel'; return; }
@@ -811,7 +811,7 @@ function drillTick(b, dt, speed) {
 function burnerTick(b, dt, active) {
   shareFuel(b, dt);
   if (active) {
-    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += BUILD[b.t].fuel; }
+    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += BUILD[b.t].fuel * fuelMul(); }
     if (b.burn > 0) b.burn = Math.max(0, b.burn - dt);
   }
   b.st = b.burn > 0 ? 'work' : (b.fuel > 0 ? 'idle' : 'nofuel');
@@ -903,7 +903,7 @@ function tick(dt) {
     switch (b.t) {
       case 'belt': case 'fastbelt':
         if (b.item) {
-          b.p += dt * BUILD[b.t].speed;
+          b.p += dt * BUILD[b.t].speed * beltMul();
           if (b.p >= 1) {
             b.p = 1;
             const nb = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
@@ -915,7 +915,7 @@ function tick(dt) {
       case 'manifold': manifoldTick(b, dt); break;
       case 'ubelt':
         if (b.item) {
-          b.p += dt * BUILD.ubelt.speed;
+          b.p += dt * BUILD.ubelt.speed * beltMul();
           if (b.p >= 1) {
             b.p = 1;
             if (b.ro === 'out') {
@@ -931,7 +931,7 @@ function tick(dt) {
         for (const k of ['xh', 'xv']) {
           const l = b[k];
           if (!l) continue;
-          l.p += dt * BUILD.crossbelt.speed;
+          l.p += dt * BUILD.crossbelt.speed * beltMul();
           if (l.p >= 1) {
             l.p = 1;
             const nb = at(b.x + DIRS[l.d][0], b.y + DIRS[l.d][1]);

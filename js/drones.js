@@ -20,7 +20,7 @@ const DRONE = {
 const BURNERS = new Set(['furnace', 'steam', 'coalgen']);
 const tileDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function droneCount(b) { return Math.max(1, Math.min(3, b.lv || 1)); }
+function droneCount(b) { return 1 + resLevel('drone'); }
 
 function ensureDrones(b) {
   if (!Array.isArray(b.drones)) b.drones = [];
@@ -48,7 +48,7 @@ function droneTarget(b) {
 // 드론이 x,y 쪽으로 날아간다. 도착하면 true
 function flyTo(d, tx, ty, dt) {
   const dx = tx - d.x, dy = ty - d.y, dist = Math.hypot(dx, dy);
-  const step = DRONE.speed * dt;
+  const step = DRONE.speed * (1 + 0.2 * resLevel('drone')) * dt;
   const move = Math.min(step, dist);
   d.charge = Math.max(0, d.charge - move * DRONE.drain);
   if (dist <= step) { d.x = tx; d.y = ty; return true; }

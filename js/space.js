@@ -5,7 +5,7 @@
 // 행성마다 따로인 것: 지도, 건물, 바닥(extra.floor), 유적(extra.ruins), 유정 생성 표시(extra.oilv)
 
 const worldId = () => (G.extra && WORLDS[G.extra.world]) ? G.extra.world : 'home';
-const WORLD_KEYS = ['floor', 'ruins', 'oilv', 'crystv'];
+const WORLD_KEYS = ['floor', 'ruins', 'oilv', 'crystv', 'lvReset'];
 
 // 에테르 결정 광맥: 본부에서 먼 곳에 몇 군데 (이전 저장에도 한 번 추가)
 function ensureCrystal() {

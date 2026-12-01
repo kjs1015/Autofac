@@ -205,7 +205,8 @@ const ACHIEVEMENTS = [
   { id: 'weekly_1', n: '이번 주의 공장', d: '주간 의뢰 완료', r: 50, f: () => st('weekly') >= 1 },
   { id: 'ruin_1', n: '고고학자', d: '유적을 처음 고쳤어요', r: 20, f: () => st('ruins') >= 1 },
   { id: 'ruin_all', n: '옛 공장의 부활', d: '유적을 모두 고쳤어요', r: 300, f: () => (ex().ruins || []).length > 0 && ex().ruins.every(r => r.done) },
-  { id: 'upgrade_max', n: '최고 사양', d: '기계를 레벨 3까지 올렸어요', r: 40, f: () => G.list.some(b => b.lv >= 3) },
+  { id: 'upgrade_max', n: '연구원', d: '연구를 10개 마쳤어요', r: 80, f: () => research().done.length >= 10 },
+  { id: 'research_all', n: '모든 것을 아는 공장', d: '모든 연구를 마쳤어요', r: 400, f: () => RESEARCH.every(r => resLevel(r.id) >= r.levels) },
   { id: 'decorator', n: '조경사', d: '장식을 20개 놓았어요', r: 40, f: () => G.list.filter(b => BUILD[b.t].deco).length >= 20 },
   { id: 'rail_1', n: '첫 화물', d: '화차로 물건을 처음 날랐어요', r: 40, f: () => st('trips') >= 1 },
   { id: 'drone_1', n: '하늘길', d: '드론으로 처음 배달했어요', r: 30, f: () => st('droneTrips') >= 1 },
@@ -292,7 +293,65 @@ function repairRuin(r) {
 }
 
 // ── 업그레이드 ───────────────────────────────────────────
-const lvMul = b => LV_MUL[b.lv || 1] || 1;
+// ── 연구 ─────────────────────────────────────────────────
+function research() {
+  const e = ex();
+  if (!e.research || !Array.isArray(e.research.done)) e.research = { done: [], cur: null };
+  return e.research;
+}
+function resLevel(track) {
+  const done = research().done;
+  let n = 0;
+  while (done.includes(`${track}_${n + 1}`)) n++;
+  return n;
+}
+const resMul = track => { const r = RESEARCH.find(x => x.id === track); return 1 + (r ? r.per : 0) * resLevel(track); };
+// 건물 종류별 연구 배율 (예전 개별 업그레이드 자리)
+const lvMul = b => { const r = RES_BY_TYPE[b.t]; return r ? 1 + r.per * resLevel(r.id) : 1; };
+const beltMul = () => resMul('belt');
+const fuelMul = () => resMul('fuel');
+function resNode(track, lvl) {
+  const r = RESEARCH.find(x => x.id === track);
+  const tier = RES_TIER[Math.min(RES_TIER.length - 1, lvl - 1)];
+  return { id: `${track}_${lvl}`, track: r, lvl, cost: tier.cost, t: tier.t, req: tier.req };
+}
+function researchState(track) {
+  const r = RESEARCH.find(x => x.id === track), lvl = resLevel(track) + 1;
+  if (lvl > r.levels) return { node: null, why: 'max' };
+  const node = resNode(track, lvl), R = research();
+  if (!G.done.has(node.req)) return { node, why: 'goal' };
+  if (R.cur) return { node, why: R.cur.id === node.id ? 'running' : 'busy' };
+  for (const k in node.cost) if ((G.stock[k] || 0) < node.cost[k]) return { node, why: 'cost' };
+  return { node, why: null };
+}
+function startResearch(track) {
+  const s = researchState(track);
+  if (!s.node || s.why) return s.why === 'busy' ? '다른 연구를 하고 있어요' : s.why === 'goal' ? '목표를 더 달성해야 열려요' : s.why === 'cost' ? '재료가 모자라요' : '할 수 없어요';
+  for (const k in s.node.cost) G.stock[k] -= s.node.cost[k];
+  research().cur = { id: s.node.id, t: 0, need: s.node.t };
+  return null;
+}
+function researchTick(dt) {
+  const R = research();
+  if (!R.cur) return;
+  R.cur.t += dt;
+  if (R.cur.t >= R.cur.need) {
+    R.done.push(R.cur.id);
+    const [track, lvl] = R.cur.id.split('_');
+    const r = RESEARCH.find(x => x.id === track);
+    R.cur = null;
+    G.dirty = true;
+    stat('research');
+    if (typeof toast === 'function') toast(`연구 완료: ${r ? r.n : track} ${lvl}단계`, 'good');
+  }
+}
+// 예전 개별 업그레이드를 한 번 되돌린다 (들인 재료는 창고로)
+function resetOldUpgrades() {
+  const e = ex();
+  if (e.lvReset) return;
+  for (const b of G.list) if (b.lv > 1) { refundUpgrades(b); b.lv = 1; }
+  e.lvReset = 1;
+}
 function upgradeCost(b) {
   if (!UPGRADABLE.has(b.t)) return null;
   return UPGRADE_COST[(b.lv || 1) + 1] || null;
@@ -329,12 +388,14 @@ function initFeatures() {
   indexRuins();
   ensureOil();
   ensureCrystal();
+  resetOldUpgrades();
   weather();
   contractTick();
 }
 let featAcc = 0;
 function featureTick(dt) {
   timeTick(dt);
+  researchTick(dt);
   featAcc += dt;
   if (featAcc >= 2) {
     featAcc = 0;

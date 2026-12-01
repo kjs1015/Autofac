@@ -80,6 +80,7 @@
     document.getElementById('btnMenu').addEventListener('click', menuSheet);
     document.getElementById('btnReq').addEventListener('click', contractSheet);
     document.getElementById('btnAlert').addEventListener('click', alertSheet);
+    document.getElementById('btnResearch').addEventListener('click', researchSheet);
     setupMini();
     setupConfirm();
     document.getElementById('wxChip').addEventListener('click', wxSheet);
@@ -127,6 +128,7 @@
         renderMini(view);
         renderGoal();
         renderStatus();
+        if (sheetKind === 'research') updateResearchProgress();
         refreshAffordable();
         if (UI.sel) renderInspect();
       }
@@ -166,6 +168,7 @@
       }
       case 'alert': jumpToAlert(m.dataset.k); break;
       case 'travel': travelTo(m.dataset.id); break;
+      case 'research': { const err = startResearch(m.dataset.id); toast(err || '연구를 시작했어요', err ? 'bad' : 'good'); refreshAffordable(); researchSheet(); break; }
       case 'toggle-night': G.settings.noNight = !G.settings.noNight; wxSheet(); break;
       case 'center': centerOnHub(); closeSheet(); break;
       case 'save': {

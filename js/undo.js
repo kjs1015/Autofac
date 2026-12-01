@@ -43,7 +43,6 @@ function undoLast() {
         if (st.cb && !b.cb && build('cable', x, y, 0)) failed++;
         if (st.ro) b.ro = st.ro;
         if (st.sh != null && build('shaft', x, y, st.sh)) failed++;
-        for (let l = 1; l < (st.lv || 1); l++) if (doUpgrade(b)) { failed++; break; }
       }
     } else if (op.op === 'cableOn') {
       const b = at(op.x, op.y);

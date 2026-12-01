@@ -243,7 +243,31 @@ const UPGRADE_COST = {
   2: { gear: 10, circuit: 5, credit: 5 },
   3: { steel_beam: 10, adv_circuit: 5, credit: 20 },
 };
-const LV_MUL = [1, 1, 1.5, 2];
+const LV_MUL = [1, 1, 1.5, 2];   // 예전 개별 업그레이드 (이제 쓰지 않음, 저장 호환용)
+
+// ── 연구 ─────────────────────────────────────────────────
+// 갈래(track)마다 단계가 있고, 한 단계를 마치면 그 갈래의 건물 전체가 강해진다.
+// 완료한 연구는 extra.research.done에 "갈래id_단계" 로 저장된다. id는 바꾸지 말 것.
+const RES_TIER = [
+  { cost: { iron_plate: 60, copper_ingot: 40 }, t: 60, req: 'first_fire' },
+  { cost: { gear: 80, circuit: 40 }, t: 120, req: 'electric' },
+  { cost: { steel_beam: 60, adv_circuit: 30 }, t: 240, req: 'frame' },
+];
+const RESEARCH = [
+  { id: 'mine',    n: '채굴 기술',   d: '드릴·전기 드릴·레이저 드릴 속도', per: 0.25, levels: 3, types: ['drill', 'edrill', 'laser'] },
+  { id: 'smelt',   n: '제련 기술',   d: '용광로·전기로·합금로 속도', per: 0.25, levels: 3, types: ['furnace', 'efurnace', 'alloy'] },
+  { id: 'process', n: '가공 기술',   d: '분쇄기·압착기·혼합기·결정 공명기 속도', per: 0.25, levels: 3, types: ['crusher', 'press', 'mixer', 'resonator'] },
+  { id: 'craft',   n: '조립 기술',   d: '조립기·양자 조립기·셀 충전기·정제소 속도', per: 0.25, levels: 3, types: ['assembler', 'qasm', 'charger', 'refinery'] },
+  { id: 'belt',    n: '물류 기술',   d: '모든 컨베이어 속도', per: 0.25, levels: 2, types: [] },
+  { id: 'kinetic', n: '동력 기술',   d: '물레바퀴·풍차·증기 엔진 회전력', per: 0.25, levels: 3, types: ['waterwheel', 'windmill', 'steam'] },
+  { id: 'power',   n: '발전 기술',   d: '발전기·화력 발전기·핵융합로 출력', per: 0.25, levels: 3, types: ['dynamo', 'coalgen', 'fusion'] },
+  { id: 'fuel',    n: '연소 기술',   d: '석탄·에너지 셀이 타는 시간', per: 0.25, levels: 2, types: [] },
+  { id: 'fluid',   n: '펌프 기술',   d: '펌프·원유 펌프 출력', per: 0.5, levels: 2, types: ['pump', 'pumpjack'] },
+  { id: 'drone',   n: '드론 편대',   d: '드론 기지마다 드론 +1대, 드론 속도 +20%', per: 1, levels: 2, types: [] },
+  { id: 'storage', n: '축전 기술',   d: '축전기 용량과 출력', per: 0.5, levels: 2, types: ['accu'] },
+];
+const RES_BY_TYPE = {};
+for (const r of RESEARCH) for (const t of r.types) RES_BY_TYPE[t] = r;
 
 // ── 목표 ─────────────────────────────────────────────────
 // id는 저장 파일에 쓰이므로 바꾸지 말 것. 순서대로 진행되고 마지막이 엔딩.

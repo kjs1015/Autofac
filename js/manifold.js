@@ -65,7 +65,7 @@ function pickOutlet(g, item, minI) {
 
 function manifoldTick(b, dt) {
   if (!b.item) return;
-  b.p += dt * 3;
+  b.p += dt * 3 * beltMul();
   if (b.p < 1) return;
   b.p = 1;
   const g = b.mg;

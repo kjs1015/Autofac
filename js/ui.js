@@ -429,6 +429,8 @@ function renderStatus() {
   const gh = `<span class="medal" style="background:${g.c}"></span><span>${g.n}</span>`;
   const ge = $('#gradeChip');
   if (ge._h !== gh) { ge._h = gh; ge.innerHTML = gh; }
+  const R = research(), rb = $('#btnResearch');
+  if (rb) rb.classList.toggle('busy', !!R.cur);
   const n = readyContracts();
   const badge = $('#reqBadge');
   badge.hidden = !n; badge.textContent = n;
@@ -486,6 +488,45 @@ function achSheet() {
     <ul class="grades">${grades}</ul>
     <h3 class="sh">업적 ${got} / ${ACHIEVEMENTS.length}</h3>
     <ul class="achs">${list}</ul>`, 'ach');
+}
+
+// ── 연구 화면 ────────────────────────────────────────────
+function researchSheet() {
+  const R = research();
+  const goalName = id => { const g = GOALS.find(x => x.id === id); return g ? `목표 ${GOALS.indexOf(g) + 1} '${g.t}'` : id; };
+  let cur = '';
+  if (R.cur) {
+    const [track, lvl] = R.cur.id.split('_'), r = RESEARCH.find(x => x.id === track);
+    cur = `<div class="rnow"><b>${esc(r ? r.n : track)} ${lvl}단계 연구 중</b><div class="bar"><b style="width:${Math.min(100, R.cur.t / R.cur.need * 100).toFixed(1)}%"></b></div>
+      <span class="kv">${Math.max(0, Math.ceil(R.cur.need - R.cur.t))}초 남음 (게임을 켜 둔 동안 진행돼요)</span></div>`;
+  }
+  const cards = RESEARCH.map(r => {
+    const lvl = resLevel(r.id), s = researchState(r.id);
+    const pips = Array.from({ length: r.levels }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
+    let foot;
+    if (!s.node) foot = '<span class="done">모두 완료</span>';
+    else {
+      const cost = Object.entries(s.node.cost).map(([k, n]) => itemChip(k, `${Math.min(G.stock[k] || 0, n)}/${n}`)).join('');
+      const btn = s.why === 'running' ? '<button class="act" disabled>연구 중…</button>'
+        : s.why === 'goal' ? `<span class="lock">${esc(goalName(s.node.req))} 달성 후</span>`
+        : `<button class="act ${s.why ? '' : 'go'}" data-m="research" data-id="${r.id}" ${s.why ? 'aria-disabled="true"' : ''}>${s.why === 'busy' ? '다른 연구 중' : s.why === 'cost' ? '재료 부족' : `${s.node.lvl}단계 연구 · ${s.node.t / 60}분`}</button>`;
+      foot = `<div class="chips">${cost}</div>${btn}`;
+    }
+    return `<li class="rc"><div class="rh"><b>${esc(r.n)}</b><span class="pips">${pips}</span></div>
+      <p>${esc(r.d)} · 단계마다 +${Math.round(r.per * 100)}${r.id === 'drone' ? '대' : '%'}</p>${foot}</li>`;
+  }).join('');
+  lastResId = R.cur ? R.cur.id : null;
+  openSheet(`<h2>연구</h2><p class="desc">창고 재료를 들여 연구하면 같은 종류의 건물이 모두 강해져요. 한 번에 하나씩 진행돼요.</p>${cur}<ul class="research">${cards}</ul>`, 'research');
+}
+
+let lastResId = null;
+function updateResearchProgress() {
+  const R = research(), id = R.cur ? R.cur.id : null;
+  if (id !== lastResId) { lastResId = id; const sc = $('#sheet .card').scrollTop; researchSheet(); $('#sheet .card').scrollTop = sc; return; }
+  if (!R.cur) return;
+  const bar = $('#sheetBody .rnow .bar b'), left = $('#sheetBody .rnow .kv');
+  if (bar) bar.style.width = Math.min(100, R.cur.t / R.cur.need * 100).toFixed(1) + '%';
+  if (left) left.textContent = `${Math.max(0, Math.ceil(R.cur.need - R.cur.t))}초 남음 (게임을 켜 둔 동안 진행돼요)`;
 }
 
 // ── 목표 카드 ────────────────────────────────────────────
@@ -716,13 +757,8 @@ function renderInspect() {
     if (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter' || b.t === 'filter') {
       h += `<p class="kv">운반 중: ${b.item ? esc(itemName(b.item)) : '없음'}</p>`;
     }
-    if (UPGRADABLE.has(b.t)) {
-      const c = upgradeCost(b);
-      h += `<h3>업그레이드 · 레벨 ${b.lv || 1}/3</h3>` + (c
-        ? `<p class="kv">레벨 ${(b.lv || 1) + 1}: ${b.t === 'droneport' ? `드론 ${(b.lv || 1) + 1}대` : `속도·출력 ${LV_MUL[(b.lv || 1) + 1]}배`} · ${Object.entries(c).map(([k, n]) => `<span class="${(G.stock[k] || 0) < n ? 'short' : ''}">${esc(itemName(k))} ${n}</span>`).join(', ')}</p>
-           <div class="row tight"><button class="act" data-act="upgrade">업그레이드</button></div>`
-        : `<p class="kv">최고 레벨이에요 (${b.t === 'droneport' ? '드론 3대' : `${LV_MUL[3]}배`})</p>`);
-    }
+    const rr = RES_BY_TYPE[b.t];
+    if (rr) h += `<p class="kv">${esc(rr.n)} ${resLevel(rr.id)}/${rr.levels}단계 · 지금 ${Math.round(lvMul(b) * 100)}% (연구 화면에서 올려요)</p>`;
     h += `<div class="row">${!NO_ROTATE.has(b.t) ? `<button class="act" data-act="rot">회전 ${ARROWS[b.dir]}</button>` : ''}
       <button class="act danger" data-act="del">철거</button></div>`;
   }
@@ -995,6 +1031,7 @@ function helpSheet() {
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
     <li><b>분배 컨베이어와 연료 나눠 쓰기.</b> <i>분배 컨베이어</i>를 기계 줄 옆에 깔면 옆에 닿은 기계와 컨베이어마다 물건을 비율대로 나눠 줘요. 칸을 눌러 비율(0~9)을 바꿀 수 있어요. 나란히 붙은 용광로·증기 엔진·화력 발전기·핵융합로는 연료를 서로 나눠 써서, 한 곳에만 석탄을 넣어도 퍼져요.</li>
+    <li><b>연구.</b> 위쪽 <i>연구</i> 버튼에서 창고 재료를 들여 연구하면 채굴·제련·조립 속도, 컨베이어 속도, 발전량 같은 능력이 같은 종류 건물 전체에 올라가요.</li>
     <li><b>회전 속도와 축전기.</b> <i>변속기</i>로 축의 속도를 ×½·×2·×4로 바꿀 수 있어요. 빨라진 쪽의 드릴·분쇄기·발전기는 그만큼 빨리 돌지만 회전력도 그만큼 더 써요. <i>축전기</i>는 남는 전기를 모아 두었다가 밤이나 가뭄에 꺼내 써요.</li>
     <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
     <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>
