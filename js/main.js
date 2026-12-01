@@ -168,7 +168,13 @@
       }
       case 'alert': jumpToAlert(m.dataset.k); break;
       case 'travel': travelTo(m.dataset.id); break;
-      case 'research': { const err = startResearch(m.dataset.id); toast(err || '연구를 시작했어요', err ? 'bad' : 'good'); refreshAffordable(); researchSheet(); break; }
+      case 'research': {
+        const err = startResearch(m.dataset.id);
+        toast(err === 'queued' ? '연구를 예약했어요' : err || '연구를 시작했어요', err && err !== 'queued' ? 'bad' : 'good');
+        refreshAffordable(); { const sc = document.querySelector('#sheet .card').scrollTop; researchSheet(); document.querySelector('#sheet .card').scrollTop = sc; }
+        break;
+      }
+      case 'rcancel': { cancelResearch(m.dataset.id); refreshAffordable(); const sc = document.querySelector('#sheet .card').scrollTop; researchSheet(); document.querySelector('#sheet .card').scrollTop = sc; toast('연구를 취소했어요', ''); break; }
       case 'toggle-night': G.settings.noNight = !G.settings.noNight; wxSheet(); break;
       case 'center': centerOnHub(); closeSheet(); break;
       case 'save': {

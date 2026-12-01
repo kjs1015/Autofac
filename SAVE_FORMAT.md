@@ -54,7 +54,7 @@
 | `bestGrade` | 지금까지 가장 높은 공장 등급 번호 |
 | `contracts` | 의뢰 `{slots: [...3], weekly}` |
 | `ruins` | 유적 `[{x, y, k, t, done}]` (처음 불러올 때 시드로 한 번 만들어 저장) |
-| `research` | 연구 `{done: ["mine_1", ...], cur: {id, t, need} 또는 null}` (갈래id_단계) |
+| `research` | 연구 `{done: ["mine_1", ...], cur: {id, t, need} 또는 null, queue: ["smelt_1", ...]}` (갈래id_단계, 예약은 시작할 때 재료를 냄) |
 | `lvReset` | 예전 개별 업그레이드를 되돌렸는지 (행성마다 따로, 한 번만) |
 | `floor` | 바닥 칠 (RLE, 0 없음 · 1 벽돌 · 2 철판 · 3 콘크리트) |
 | `crystv` | 이 지도에 에테르 결정 광맥을 만들어 넣었는지 (행성마다 따로) |

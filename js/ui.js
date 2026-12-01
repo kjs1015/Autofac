@@ -494,11 +494,20 @@ function achSheet() {
 function researchSheet() {
   const R = research();
   const goalName = id => { const g = GOALS.find(x => x.id === id); return g ? `목표 ${GOALS.indexOf(g) + 1} '${g.t}'` : id; };
+  const rname = id => { const [track, lvl] = id.split('_'), r = RESEARCH.find(x => x.id === track); return `${r ? r.n : track} ${lvl}단계`; };
   let cur = '';
-  if (R.cur) {
-    const [track, lvl] = R.cur.id.split('_'), r = RESEARCH.find(x => x.id === track);
-    cur = `<div class="rnow"><b>${esc(r ? r.n : track)} ${lvl}단계 연구 중</b><div class="bar"><b style="width:${Math.min(100, R.cur.t / R.cur.need * 100).toFixed(1)}%"></b></div>
-      <span class="kv">${Math.max(0, Math.ceil(R.cur.need - R.cur.t))}초 남음 (게임을 켜 둔 동안 진행돼요)</span></div>`;
+  if (R.cur || R.queue.length) {
+    cur = `<div class="rnow">`;
+    if (R.cur) cur += `<div class="rq"><b>${esc(rname(R.cur.id))} 연구 중</b><button class="x sm" data-m="rcancel" data-id="${R.cur.id}" aria-label="취소">✕</button></div>
+      <div class="bar"><b style="width:${Math.min(100, R.cur.t / R.cur.need * 100).toFixed(1)}%"></b></div>
+      <span class="kv">${Math.max(0, Math.ceil(R.cur.need - R.cur.t))}초 남음 (게임을 켜 둔 동안 진행돼요)</span>`;
+    else cur += `<span class="kv">진행 중인 연구 없음 · 예약한 연구는 재료가 모이면 시작해요</span>`;
+    if (R.queue.length) cur += `<ol class="rqueue">${R.queue.map((id, i) => {
+      const [track, lvl] = id.split('_'), node = resNode(track, +lvl);
+      const wait = i === 0 && !R.cur && !canAfford(node.cost) ? ' · 재료 기다리는 중' : '';
+      return `<li><span>${esc(rname(id))}${wait}</span><button class="x sm" data-m="rcancel" data-id="${id}" aria-label="예약 취소">✕</button></li>`;
+    }).join('')}</ol>`;
+    cur += `</div>`;
   }
   const cards = RESEARCH.map(r => {
     const lvl = resLevel(r.id), s = researchState(r.id);
@@ -507,21 +516,22 @@ function researchSheet() {
     if (!s.node) foot = '<span class="done">모두 완료</span>';
     else {
       const cost = Object.entries(s.node.cost).map(([k, n]) => itemChip(k, `${Math.min(G.stock[k] || 0, n)}/${n}`)).join('');
-      const btn = s.why === 'running' ? '<button class="act" disabled>연구 중…</button>'
-        : s.why === 'goal' ? `<span class="lock">${esc(goalName(s.node.req))} 달성 후</span>`
-        : `<button class="act ${s.why ? '' : 'go'}" data-m="research" data-id="${r.id}" ${s.why ? 'aria-disabled="true"' : ''}>${s.why === 'busy' ? '다른 연구 중' : s.why === 'cost' ? '재료 부족' : `${s.node.lvl}단계 연구 · ${s.node.t / 60}분`}</button>`;
+      const label = s.why === 'queue' ? `${s.node.lvl}단계 예약${canAfford(s.node.cost) ? '' : ' · 재료 모이면 시작'}`
+        : s.why === 'full' ? `예약이 가득 찼어요 (${RES_QUEUE_MAX}개)` : `${s.node.lvl}단계 연구 · ${s.node.t / 60}분`;
+      const btn = s.why === 'goal' ? `<span class="lock">${esc(goalName(s.node.req))} 달성 후</span>`
+        : `<button class="act ${s.why ? '' : 'go'}" data-m="research" data-id="${r.id}" ${s.why === 'full' ? 'aria-disabled="true"' : ''}>${label}</button>`;
       foot = `<div class="chips">${cost}</div>${btn}`;
     }
     return `<li class="rc"><div class="rh"><b>${esc(r.n)}</b><span class="pips">${pips}</span></div>
       <p>${esc(r.d)} · 단계마다 +${Math.round(r.per * 100)}${r.id === 'drone' ? '대' : '%'}</p>${foot}</li>`;
   }).join('');
-  lastResId = R.cur ? R.cur.id : null;
-  openSheet(`<h2>연구</h2><p class="desc">창고 재료를 들여 연구하면 같은 종류의 건물이 모두 강해져요. 한 번에 하나씩 진행돼요.</p>${cur}<ul class="research">${cards}</ul>`, 'research');
+  lastResId = (R.cur ? R.cur.id : '') + '|' + R.queue.join(',');
+  openSheet(`<h2>연구</h2><p class="desc">창고 재료를 들여 연구하면 같은 종류의 건물이 모두 강해져요. 한 번에 하나씩 진행되고, 최대 5개까지 예약할 수 있어요. 예약한 연구는 앞의 연구가 끝나고 재료가 모이면 자동으로 시작해요(재료는 시작할 때 빠져요).</p>${cur}<ul class="research">${cards}</ul>`, 'research');
 }
 
 let lastResId = null;
 function updateResearchProgress() {
-  const R = research(), id = R.cur ? R.cur.id : null;
+  const R = research(), id = (R.cur ? R.cur.id : '') + '|' + R.queue.join(',');
   if (id !== lastResId) { lastResId = id; const sc = $('#sheet .card').scrollTop; researchSheet(); $('#sheet .card').scrollTop = sc; return; }
   if (!R.cur) return;
   const bar = $('#sheetBody .rnow .bar b'), left = $('#sheetBody .rnow .kv');

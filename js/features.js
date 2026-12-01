@@ -297,6 +297,7 @@ function repairRuin(r) {
 function research() {
   const e = ex();
   if (!e.research || !Array.isArray(e.research.done)) e.research = { done: [], cur: null };
+  if (!Array.isArray(e.research.queue)) e.research.queue = [];
   return e.research;
 }
 function resLevel(track) {
@@ -315,24 +316,66 @@ function resNode(track, lvl) {
   const tier = RES_TIER[Math.min(RES_TIER.length - 1, lvl - 1)];
   return { id: `${track}_${lvl}`, track: r, lvl, cost: tier.cost, t: tier.t, req: tier.req };
 }
+const RES_QUEUE_MAX = 5;
+// 진행 중·예약된 것까지 셈한 이 갈래의 다음 단계
+function plannedLevel(track) {
+  const R = research();
+  let n = resLevel(track);
+  if (R.cur && R.cur.id.split('_')[0] === track) n++;
+  n += R.queue.filter(id => id.split('_')[0] === track).length;
+  return n;
+}
+const canAfford = cost => Object.keys(cost).every(k => (G.stock[k] || 0) >= cost[k]);
+// why: null(바로 시작) · 'queue'(예약) · 'goal' · 'full' · 'max'
 function researchState(track) {
-  const r = RESEARCH.find(x => x.id === track), lvl = resLevel(track) + 1;
+  const r = RESEARCH.find(x => x.id === track), lvl = plannedLevel(track) + 1;
   if (lvl > r.levels) return { node: null, why: 'max' };
   const node = resNode(track, lvl), R = research();
   if (!G.done.has(node.req)) return { node, why: 'goal' };
-  if (R.cur) return { node, why: R.cur.id === node.id ? 'running' : 'busy' };
-  for (const k in node.cost) if ((G.stock[k] || 0) < node.cost[k]) return { node, why: 'cost' };
+  if (R.cur || R.queue.length || !canAfford(node.cost)) return { node, why: R.queue.length >= RES_QUEUE_MAX ? 'full' : 'queue' };
   return { node, why: null };
 }
+function beginResearch(id) {
+  const [track, lvl] = id.split('_');
+  const node = resNode(track, +lvl);
+  for (const k in node.cost) G.stock[k] -= node.cost[k];
+  research().cur = { id, t: 0, need: node.t };
+}
+// 바로 시작하거나, 진행 중이거나 재료가 모자라면 예약한다
 function startResearch(track) {
   const s = researchState(track);
-  if (!s.node || s.why) return s.why === 'busy' ? '다른 연구를 하고 있어요' : s.why === 'goal' ? '목표를 더 달성해야 열려요' : s.why === 'cost' ? '재료가 모자라요' : '할 수 없어요';
-  for (const k in s.node.cost) G.stock[k] -= s.node.cost[k];
-  research().cur = { id: s.node.id, t: 0, need: s.node.t };
+  if (!s.node) return '모든 단계를 마쳤어요';
+  if (s.why === 'goal') return '목표를 더 달성해야 열려요';
+  if (s.why === 'full') return `예약은 ${RES_QUEUE_MAX}개까지예요`;
+  if (s.why === 'queue') { research().queue.push(s.node.id); return 'queued'; }
+  beginResearch(s.node.id);
   return null;
+}
+function cancelResearch(id) {
+  const R = research();
+  if (R.cur && R.cur.id === id) {             // 진행 중이면 재료를 돌려준다
+    const [track, lvl] = id.split('_');
+    const node = resNode(track, +lvl);
+    for (const k in node.cost) refund(k, node.cost[k]);
+    R.cur = null;
+  }
+  // 이 갈래에서 취소한 단계보다 뒤에 예약한 단계도 함께 뺀다
+  const [track, lvl] = id.split('_');
+  R.queue = R.queue.filter(q => { const [t2, l2] = q.split('_'); return !(t2 === track && +l2 >= +lvl); });
 }
 function researchTick(dt) {
   const R = research();
+  if (!R.cur && R.queue.length) {             // 예약된 다음 연구를 재료가 모이면 시작
+    const id = R.queue[0], [track, lvl] = id.split('_');
+    if (resLevel(track) >= +lvl) R.queue.shift();
+    else {
+      const node = resNode(track, +lvl);
+      if (G.done.has(node.req) && resLevel(track) === +lvl - 1 && canAfford(node.cost)) {
+        R.queue.shift(); beginResearch(id);
+        if (typeof toast === 'function') toast(`예약한 연구 시작: ${RESEARCH.find(x => x.id === track).n} ${lvl}단계`, 'good');
+      }
+    }
+  }
   if (!R.cur) return;
   R.cur.t += dt;
   if (R.cur.t >= R.cur.need) {
