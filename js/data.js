@@ -131,6 +131,8 @@ const BUILD = {
                 d: '회전력을 축 방향으로만 전달합니다. 끌어서 길게 놓을 수 있어요.' },
   gearbox:    { n: '기어박스', cat: 'kin', cost: { iron_ingot: 3 }, kin: true,
                 d: '네 방향 모두로 회전력을 전달합니다. 축을 꺾을 때 씁니다.' },
+  shifter:    { n: '변속기', cat: 'kin', cost: { iron_ingot: 12 }, dirful: true,
+                d: '화살표 뒤쪽 축의 회전을 앞쪽으로 넘기면서 속도를 바꿉니다(×½·×2·×4). 빨라진 쪽 기계는 그만큼 빨리 돌고 회전력도 그만큼 더 써요.' },
   chaindrive: { n: '체인 드라이브', cat: 'kin', cost: { iron_ingot: 8 }, kin: true,
                 d: '12칸 안의 다른 체인 드라이브와 체인으로 이어져 회전력을 전합니다. 사이에 무엇이 있어도 돼요. 놓으면 가장 가까운 것과 자동으로 이어지고, 정보창에서 바꿀 수 있어요.' },
   waterwheel: { n: '물레바퀴', cat: 'kin', cost: { stone: 8, iron_ingot: 4 }, kin: true, cap: 8,
@@ -161,6 +163,8 @@ const BUILD = {
                 d: '전력을 이웃한 전기 기계로 전달합니다. 컨베이어나 기계가 있는 칸도 그 아래로 지나가고, 전선 위에 건물을 지어도 끊기지 않아요.' },
   pole:       { n: '전신주', cat: 'elec', cost: { copper_ingot: 3, iron_ingot: 2 }, elec: true,
                 d: '반경 4칸 안의 전기 기계에 전기를 나눠 주고, 다른 전신주와는 공중 전선(16칸까지)으로 이어집니다. 정보창의 "전선 잇기"로 직접 이어요. 전선 아래에는 무엇이든 지을 수 있어요.' },
+  accu:       { n: '축전기', cat: 'elec', cost: { copper_plate: 30, circuit: 10, glass: 10 }, elec: true, bank: 3000, rate: 60, up: true,
+                d: '남는 전기를 3000kJ까지 저장했다가 모자랄 때 초당 60kW까지 내보냅니다. 밤이나 가뭄에 대비하세요.' },
   coalgen:    { n: '화력 발전기', cat: 'elec', cost: { iron_plate: 20, circuit: 5 }, elec: true, gen: 60, fuel: 10, fluid: true, drink: 6,
                 d: '석탄을 태워 전력 60kW를 만듭니다. 파이프로 물을 대면 50% 더 강해져요.' },
   pump:       { n: '펌프', cat: 'fluid', cost: { iron_plate: 10, gear: 5 }, fluid: true, pump: 20, up: true,
@@ -199,7 +203,7 @@ const START_UNLOCK = ['belt', 'crossbelt', 'shaft', 'gearbox', 'waterwheel', 'dr
   'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',
-  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport', 'pumpjack', 'refinery']);
+  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport', 'pumpjack', 'refinery', 'accu']);
 // 행성 (지도마다 따로 저장, 창고·목표·업적은 함께 쓴다)
 const WORLDS = {
   home: { n: '고향 행성', hub: '본부' },
@@ -217,7 +221,7 @@ const LV_MUL = [1, 1, 1.5, 2];
 // 하루 한 시간 정도 플레이하면 2~3주에 엔딩을 보도록 수량을 맞췄다.
 const GOALS = [
   { id: 'first_fire', t: '첫 번째 불꽃', need: { iron_ingot: 60 },
-    unlock: ['crusher', 'press', 'splitter', 'windmill', 'chest', 'chaindrive'],
+    unlock: ['crusher', 'press', 'splitter', 'windmill', 'chest', 'chaindrive', 'shifter'],
     d: '물레바퀴로 드릴을 돌려 철광석과 석탄을 캐고, 용광로에서 녹인 철 주괴를 본부로 보내세요.' },
   { id: 'sheet_metal', t: '판금 공방', need: { iron_plate: 300, copper_ingot: 200 },
     unlock: ['dynamo', 'cable', 'assembler', 'pole', 'ubelt'],
@@ -226,7 +230,7 @@ const GOALS = [
     unlock: ['efurnace', 'steam', 'coalgen', 'fastbelt', 'filter', 'pump', 'pipe'],
     d: '발전기로 회전력을 전기로 바꾸고, 조립기로 톱니와 구리선을 만드세요.' },
   { id: 'precision', t: '정밀 부품', need: { circuit: 800, glass: 500 },
-    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport'],
+    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport', 'accu'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
   { id: 'steel', t: '강철 시대', need: { steel: 1000, steel_beam: 500 }, unlock: ['rail', 'station'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },

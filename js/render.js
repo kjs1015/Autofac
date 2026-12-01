@@ -251,6 +251,30 @@ function drawBuilding(ctx, b, icon) {
       ctx.restore();
       break;
     }
+    case 'shifter': {
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
+      ctx.fillStyle = steelC; ctx.fillRect(-20, -5, 6, 10); ctx.fillRect(14, -5, 6, 10);
+      ctx.restore();
+      casing(ctx, '#4a5240', '#232819');
+      const ka = icon ? null : G.kin[b.ka], kb = icon ? null : G.kin[b.kb];
+      ctx.fillStyle = PAL.brass; gearPath(ctx, 14, 20, 8, 8, ka ? ka.ang : 0.2); ctx.fill();
+      ctx.fillStyle = '#c9ced4'; gearPath(ctx, 27, 20, 5.5, 6, kb ? -kb.ang * 1.5 : 0.5); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 9px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(icon ? '×2' : ({ 0.5: '×½', 1: '×1', 2: '×2', 4: '×4' })[b.rt || 2], 20, 35); ctx.textAlign = 'left';
+      outArrow(ctx, b.dir);
+      break;
+    }
+    case 'accu': {
+      casing(ctx, '#3a4a40', '#1b241f');
+      ctx.fillStyle = '#1c2622'; rr(ctx, 9, 7, 22, 26, 3); ctx.fill();
+      const f = icon ? 0.7 : Math.min(1, (b.chg || 0) / (BUILD.accu.bank * lvMul(b)));
+      ctx.fillStyle = f > 0.2 ? '#7cc17f' : '#e9b949'; ctx.fillRect(11, 31 - 22 * f, 18, 22 * f);
+      ctx.fillStyle = '#c9ced4'; ctx.fillRect(15, 4, 4, 3); ctx.fillRect(22, 4, 4, 3);
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1;
+      for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(11, 9 + k * 5.5); ctx.lineTo(29, 9 + k * 5.5); ctx.stroke(); }
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
     case 'chaindrive': {
       kinStubs(ctx, steelC);
       casing(ctx, '#4e4436', '#261f17');

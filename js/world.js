@@ -422,6 +422,7 @@ function rebuildNets() {
     if (BUILD[b.t].oil && b.on < 0) flood(b, 'on', G.oil, oilSide, { ratio: 0 });
   }
   for (const b of G.list) if (b.t === 'waterwheel' || b.t === 'pump') b.water = nearWater(b.x, b.y);
+  buildKinGroups();
   buildRailPaths();
   pairTunnels();
   G.dirty = false;
@@ -470,6 +471,70 @@ function tunnelRole(x, y, dir) {
 const kinNet = b => G.kin[b.kn];
 const elecNet = b => G.elec[b.en];
 const kinOk = b => { const n = kinNet(b); return !!(n && n.ok); };
+// 회전 속도 배율 (변속기로 바뀐다). 멈췄으면 0
+const kinSpeed = b => { const n = kinNet(b); return n && n.ok ? Math.min(8, n.speed || 1) : 0; };
+const BASE_RPM = 32;
+
+// ── 변속기: 회전력 네트워크끼리 비율로 잇는다 ───────────
+// 변속기 뒤쪽 네트워크(a) → 앞쪽 네트워크(b), 속도 b = a × 비율. 이어진 네트워크 묶음(group)이 한 번에 과부하를 따진다.
+let KIN_EDGES = [], KIN_GROUPS = [];
+const SOURCE_T = new Set(['waterwheel', 'windmill', 'steam']);
+function buildKinGroups() {
+  KIN_EDGES = [];
+  for (const n of G.kin) { n.loop = false; n.hasSrc = n.m.some(b => SOURCE_T.has(b.t)); }
+  for (const s of G.list) {
+    if (s.t !== 'shifter') continue;
+    s.ka = -1; s.kb = -1;
+    const back = at(s.x - DIRS[s.dir][0], s.y - DIRS[s.dir][1]);
+    const front = at(s.x + DIRS[s.dir][0], s.y + DIRS[s.dir][1]);
+    if (back && kinSide(back, s.dir)) s.ka = back.kn;
+    if (front && kinSide(front, opp(s.dir))) s.kb = front.kn;
+    const r = s.rt || 2;
+    if (s.ka >= 0 && s.kb >= 0) {
+      if (s.ka === s.kb) { if (r !== 1) G.kin[s.ka].loop = true; }
+      else KIN_EDGES.push({ a: s.ka, b: s.kb, r });
+    }
+  }
+  const parent = G.kin.map((_, i) => i);
+  const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  for (const e of KIN_EDGES) parent[find(e.a)] = find(e.b);
+  const map = new Map();
+  G.kin.forEach((n, i) => { const r = find(i); if (!map.has(r)) map.set(r, { nets: [], edges: [] }); map.get(r).nets.push(i); n.grp = r; });
+  for (const e of KIN_EDGES) map.get(find(e.a)).edges.push(e);
+  KIN_GROUPS = [...map.values()];
+}
+function kinGroupTick(dt) {
+  for (const g of KIN_GROUPS) {
+    const nets = g.nets.map(i => G.kin[i]);
+    let conflict = nets.some(n => n.loop);
+    const sp = new Map();
+    if (g.edges.length) {
+      // 동력원이 있는 네트워크를 속도 1로 두고 비율을 따라 퍼뜨린다
+      const queue = [];
+      for (const i of g.nets) if (G.kin[i].hasSrc && !sp.has(i)) { sp.set(i, 1); queue.push(i); break; }
+      if (!queue.length) { sp.set(g.nets[0], 1); queue.push(g.nets[0]); }
+      while (queue.length) {
+        const i = queue.shift(), v = sp.get(i);
+        for (const e of g.edges) {
+          let j = -1, w = 0;
+          if (e.a === i) { j = e.b; w = v * e.r; } else if (e.b === i) { j = e.a; w = v / e.r; }
+          if (j < 0) continue;
+          if (sp.has(j)) { if (Math.abs(sp.get(j) - w) > 1e-6) conflict = true; }
+          else { sp.set(j, w); queue.push(j); }
+        }
+      }
+      for (const i of g.nets) if (G.kin[i].hasSrc && Math.abs((sp.get(i) || 1) - 1) > 1e-6) conflict = true;
+    }
+    let cap = 0, eff = 0;
+    for (const i of g.nets) { const n = G.kin[i]; n.speed = sp.get(i) || 1; cap += n.cap; eff += n.load * n.speed; }
+    const ok = !conflict && cap > 0 && eff <= cap;
+    for (const i of g.nets) {
+      const n = G.kin[i];
+      n.ok = ok; n.conflict = conflict; n.gcap = cap; n.geff = eff; n.multi = g.nets.length > 1;
+      if (ok) n.ang += dt * 2.6 * Math.min(4, n.speed);
+    }
+  }
+}
 const elecRatio = b => { const n = elecNet(b); return n ? n.ratio : 0; };
 const fluidNet = b => G.fl[b.fn];
 const waterRatio = b => { const n = fluidNet(b); return n && n.use ? n.ratio : 0; };
@@ -741,7 +806,7 @@ function tick(dt) {
   for (const n of G.oil) {
     n.sup = 0; n.use = 0;
     for (const b of n.m) {
-      if (b.t === 'pumpjack' && kinOk(b)) n.sup += BUILD.pumpjack.crude * lvMul(b);
+      if (b.t === 'pumpjack' && kinOk(b)) n.sup += BUILD.pumpjack.crude * lvMul(b) * kinSpeed(b);
       if (b.t === 'refinery') n.use += BUILD.refinery.burnOil;
     }
     n.ratio = n.use ? Math.min(1, n.sup / n.use) : (n.sup > 0 ? 1 : 0);
@@ -758,17 +823,36 @@ function tick(dt) {
   for (const n of G.kin) {
     n.cap = 0; n.load = 0;
     for (const b of n.m) { n.cap += capOf(b); n.load += BUILD[b.t].load || 0; }
-    n.ok = n.cap > 0 && n.load <= n.cap;
-    if (n.ok) n.ang += dt * 2.6;
   }
+  kinGroupTick(dt);
   for (const n of G.elec) {
     n.gen = 0; n.use = 0;
     for (const b of n.m) {
-      if (b.t === 'dynamo' && kinOk(b)) n.gen += Math.round(BUILD.dynamo.gen * lvMul(b));
+      if (b.t === 'dynamo' && kinOk(b)) n.gen += Math.round(BUILD.dynamo.gen * lvMul(b) * kinSpeed(b));
       if (b.t === 'coalgen' && b.burn > 0) n.gen += Math.round(BUILD.coalgen.gen * lvMul(b) * (1 + 0.5 * waterRatio(b)));
       n.use += BUILD[b.t].use || 0;
     }
-    n.ratio = n.use ? Math.min(1, n.gen / n.use) : 1;
+    // 축전기: 남으면 충전, 모자라면 방전
+    const banks = n.m.filter(b => b.t === 'accu');
+    n.flow = 0;
+    if (banks.length) {
+      const room = b => BUILD.accu.bank * lvMul(b) - (b.chg || 0);
+      if (n.gen >= n.use) {
+        let spare = (n.gen - n.use) * dt;
+        for (const b of banks) {
+          const add = Math.max(0, Math.min(BUILD.accu.rate * lvMul(b) * dt, spare / banks.length, room(b)));
+          b.chg = (b.chg || 0) + add; n.flow += add / dt;
+        }
+      } else {
+        let need = (n.use - n.gen) * dt;
+        for (const b of banks) {
+          const take = Math.max(0, Math.min(BUILD.accu.rate * lvMul(b) * dt, b.chg || 0, need));
+          b.chg = (b.chg || 0) - take; need -= take; n.flow -= take / dt;
+        }
+      }
+    }
+    const supply = n.gen + Math.max(0, -n.flow);
+    n.ratio = n.use ? Math.min(1, supply / n.use) : 1;
   }
 
   for (const b of G.list) {
@@ -813,15 +897,17 @@ function tick(dt) {
       case 'chest':
         if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
         break;
-      case 'drill': drillTick(b, dt, kinOk(b) ? 1 : 0); break;
+      case 'drill': drillTick(b, dt, kinSpeed(b)); break;
       case 'edrill': drillTick(b, dt, elecRatio(b)); break;
-      case 'crusher': case 'press': machineTick(b, dt, kinOk(b) ? 1 : 0); break;
+      case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;
       case 'furnace': machineTick(b, dt, 1); break;
       case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;
       case 'steam': { const n = kinNet(b); burnerTick(b, dt, !!(n && n.load > 0)); break; }
       case 'coalgen': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'dynamo': b.st = kinOk(b) ? 'work' : 'nopower'; break;
-      case 'mixer': machineTick(b, dt, kinOk(b) ? waterRatio(b) : 0); break;
+      case 'mixer': machineTick(b, dt, kinSpeed(b) * waterRatio(b)); break;
+      case 'accu': { const n = elecNet(b); b.st = n && n.flow > 0.5 ? 'work' : (n && n.flow < -0.5 ? 'full' : 'idle'); break; }
+      case 'shifter': { const a = G.kin[b.ka], c = G.kin[b.kb]; b.st = a && c ? (a.ok ? 'work' : 'nopower') : 'idle'; break; }
       case 'pump': { const n = fluidNet(b); b.st = !b.water ? 'nopower' : (n && n.use > 0 ? 'work' : 'idle'); break; }
       case 'station': stationTick(b, dt); break;
       case 'droneport': dronePortTick(b, dt); break;

@@ -38,6 +38,7 @@ function undoLast() {
         if (st.tgt) b.tgt = st.tgt;
         if (st.lk) b.lk = st.lk;
         if (st.wi) b.wi = st.wi.slice();
+        if (st.rt) b.rt = st.rt;
         if (st.cb && !b.cb && build('cable', x, y, 0)) failed++;
         if (st.ro) b.ro = st.ro;
         if (st.sh != null && build('shaft', x, y, st.sh)) failed++;
