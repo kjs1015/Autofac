@@ -238,6 +238,35 @@ function drawBuilding(ctx, b, icon) {
   const working = icon || b.st === 'work';
 
   switch (b.t) {
+    case 'ubelt': {
+      const out = b.ro === 'out';
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
+      ctx.fillStyle = PAL.belt; ctx.fillRect(out ? -2 : -20, -15, 22, 30);
+      ctx.fillStyle = PAL.beltEdge; ctx.fillRect(out ? -2 : -20, -16, 22, 3); ctx.fillRect(out ? -2 : -20, 13, 22, 3);
+      ctx.fillStyle = '#5a4a36'; rr(ctx, out ? -20 : 0, -17, 20, 34, 4); ctx.fill();
+      ctx.fillStyle = '#0d0f10';
+      ctx.beginPath(); ctx.ellipse(out ? -2 : 2, 0, 6, 12, 0, out ? -Math.PI / 2 : Math.PI / 2, out ? Math.PI / 2 : Math.PI * 1.5); ctx.fill();
+      ctx.fillStyle = PAL.brass;
+      ctx.beginPath(); ctx.moveTo(out ? 18 : -6, 0); ctx.lineTo(out ? 12 : -12, -5); ctx.lineTo(out ? 12 : -12, 5); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      break;
+    }
+    case 'chaindrive': {
+      kinStubs(ctx, steelC);
+      casing(ctx, '#4e4436', '#261f17');
+      ctx.fillStyle = '#2a241c'; ctx.beginPath(); ctx.arc(20, 20, 12, 0, 7); ctx.fill();
+      ctx.fillStyle = '#9aa3aa'; gearPath(ctx, 20, 20, 10, 12, ang * 1.3); ctx.fill();
+      ctx.fillStyle = '#4e4436'; ctx.beginPath(); ctx.arc(20, 20, 3.5, 0, 7); ctx.fill();
+      break;
+    }
+    case 'pole': {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(21, 35, 7, 2.5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6b4a2c'; ctx.fillRect(18, 6, 4, 30);
+      ctx.fillStyle = '#5a3d24'; ctx.fillRect(9, 9, 22, 3);
+      ctx.fillStyle = '#c9d2da';
+      for (const px of [10, 20, 29]) { ctx.beginPath(); ctx.arc(px, 8.5, 1.8, 0, 7); ctx.fill(); }
+      break;
+    }
     case 'crossbelt': {
       const off = (t * BUILD.crossbelt.speed) % 1;
       for (const rot of [0, 1]) {
@@ -269,6 +298,15 @@ function drawBuilding(ctx, b, icon) {
       }
       ctx.stroke();
       ctx.restore();
+      if (b.sh != null) {   // 컨베이어 아래를 지나는 축
+        ctx.save(); ctx.translate(20, 20); ctx.rotate(b.sh * Math.PI / 2);
+        ctx.fillStyle = 'rgba(30,36,40,0.55)'; ctx.fillRect(-20, -4, 40, 8);
+        ctx.fillStyle = steelC; ctx.globalAlpha = 0.8; ctx.fillRect(-20, -3, 40, 6); ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(30,40,45,0.6)';
+        const ph2 = (ang * 1.6) % 1;
+        for (let k = 0; k < 3; k++) ctx.fillRect(-20, -3 + ((k / 3 + ph2) % 1) * 6, 40, 1.2);
+        ctx.restore();
+      }
       break;
     }
     case 'splitter': {
@@ -897,7 +935,7 @@ function itemPos(b) {
 }
 
 const ROUTERS = new Set(['splitter', 'filter']);
-const GROUND_TYPES = new Set(['belt', 'fastbelt', 'crossbelt', 'shaft', 'cable', 'pipe', 'rail']);
+const GROUND_TYPES = new Set(['belt', 'fastbelt', 'crossbelt', 'ubelt', 'shaft', 'cable', 'pipe', 'rail']);
 
 function render(ctx, cam, view, ui) {
   const { w, h, dpr } = view;
@@ -943,6 +981,8 @@ function render(ctx, cam, view, ui) {
       const ground = GROUND_TYPES.has(b.t);
       if (pass === 0 && ground) {
         ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); ctx.restore();
+      } else if (pass === 1 && b.t === 'ubelt' && b.item) {
+        if (b.ro === 'out' ? b.p > 0.45 : b.p < 0.55) { const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1); }
       } else if (pass === 1 && b.t === 'crossbelt') {
         for (const l of [b.xh, b.xv]) if (l) drawItem(ctx, l.it, b.x * TS + 20 + DIRS[l.d][0] * (l.p - 0.5) * 40, b.y * TS + 20 + DIRS[l.d][1] * (l.p - 0.5) * 40, 0.9);
       } else if (pass === 1 && (b.t === 'belt' || b.t === 'fastbelt') && b.item) {
@@ -969,7 +1009,78 @@ function render(ctx, cam, view, ui) {
     ctx.restore();
   }
 
+  // 체인과 전선
+  ctx.lineCap = 'round';
+  for (const [a, list] of CHAIN_LINKS) for (const o of list) {
+    if (a.x > o.x || (a.x === o.x && a.y >= o.y) || (!vis(a) && !vis(o))) continue;
+    const ax = a.x * TS + 20, ay = a.y * TS + 20, bx = o.x * TS + 20, by = o.y * TS + 20;
+    const n = kinNet(a), moving = n && n.ok;
+    for (const off of [-6, 6]) {
+      const len = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / len * off, ny = (bx - ax) / len * off;
+      ctx.strokeStyle = '#1c1a17'; ctx.lineWidth = 4; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(ax + nx, ay + ny); ctx.lineTo(bx + nx, by + ny); ctx.stroke();
+      ctx.strokeStyle = '#8f979d'; ctx.lineWidth = 2.2; ctx.setLineDash([4, 3]);
+      ctx.lineDashOffset = moving ? -G.time * 30 * (off > 0 ? 1 : -1) : 0;
+      ctx.beginPath(); ctx.moveTo(ax + nx, ay + ny); ctx.lineTo(bx + nx, by + ny); ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  for (const [a, list] of POLE_LINKS) {
+    if (a.t !== 'pole') continue;
+    for (const o of list) {
+      if (o.t === 'pole' && (a.x > o.x || (a.x === o.x && a.y >= o.y))) continue;
+      if (!vis(a) && !vis(o)) continue;
+      const ax = a.x * TS + 20, ay = a.y * TS + 9, bx = o.x * TS + (o.w ? 60 : 20), by = o.y * TS + (o.t === 'pole' ? 9 : 20);
+      const live = elecNet(a) && elecNet(a).gen > 0;
+      ctx.strokeStyle = o.t === 'pole' ? (live ? 'rgba(207,116,60,0.9)' : 'rgba(90,70,55,0.9)') : 'rgba(207,116,60,0.35)';
+      ctx.lineWidth = o.t === 'pole' ? 1.6 : 1;
+      ctx.beginPath(); ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + Math.min(18, Math.hypot(bx - ax, by - ay) * 0.12), bx, by);
+      ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'butt';
+
+  // 선택한 건물이 속한 네트워크 강조
+  if (ui.sel && !ui.sel.ruin && G.list.includes(ui.sel)) {
+    const s = ui.sel;
+    let net = null, col = '';
+    if (s.kn >= 0 && kinNet(s)) { net = kinNet(s); col = net.ok ? '124,193,127' : '224,87,75'; }
+    else if (s.en >= 0 && elecNet(s)) { net = elecNet(s); col = '111,179,217'; }
+    else if (s.fn >= 0 && fluidNet(s)) { net = fluidNet(s); col = '79,163,209'; }
+    else if (s.on >= 0 && oilNet(s)) { net = oilNet(s); col = '217,164,65'; }
+    if (net && net.m.length > 1) {
+      const pulse = 0.18 + 0.08 * Math.sin(G.time * 4);
+      for (const m of net.m) {
+        if (!vis(m)) continue;
+        const sz = (m.w || 1) * TS;
+        ctx.fillStyle = `rgba(${col},${pulse})`; ctx.fillRect(m.x * TS, m.y * TS, sz, sz);
+        ctx.strokeStyle = `rgba(${col},0.8)`; ctx.lineWidth = 1.5; ctx.strokeRect(m.x * TS + 1, m.y * TS + 1, sz - 2, sz - 2);
+      }
+    }
+  }
+
   drawDrones(ctx, vis);
+
+  // 끌기 미리보기 (L자 길)
+  if (ui.ghost) {
+    const { tool, path } = ui.ghost;
+    ctx.globalAlpha = 0.55;
+    path.forEach(([x, y, d], i) => {
+      const prev = i > 0 ? path[i - 1][2] : d;
+      const t = tool === 'shaft' && i > 0 && i < path.length - 1 && (prev & 1) !== (d & 1) ? 'gearbox' : tool;
+      const ex = at(x, y);
+      ctx.save(); ctx.translate(x * TS, y * TS);
+      if (!ex || canStack(tool, ex) || canReplace(tool, ex)) drawBuilding(ctx, { t, x, y, dir: d, inv: {}, out: [], st: 'idle', p: 0, rec: 0 }, true);
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(242,210,122,0.9)'; ctx.lineWidth = 2 / Math.max(0.6, z);
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    path.forEach(([x, y], i) => { const px = x * TS + 20, py = y * TS + 20; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.stroke(); ctx.setLineDash([]);
+  }
 
   // 구역 철거 네모
   if (ui.rect) {

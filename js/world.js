@@ -200,7 +200,7 @@ function canPlace(t, x, y) {
   if (G.terrain[i] === 2) return '바위 위에는 지을 수 없어요';
   if (ruinAt(x, y)) return '유적이 있는 자리예요. 눌러서 고쳐 보세요';
   if (BUILD[t].floor) { if (G.floor[i] === BUILD[t].floor) return '이미 같은 바닥이에요'; }
-  else if (G.grid[i] && !canReplace(t, G.grid[i])) return '이미 건물이 있어요';
+  else if (G.grid[i] && !canReplace(t, G.grid[i]) && !canStack(t, G.grid[i])) return '이미 건물이 있어요';
   if ((t === 'drill' || t === 'edrill') && (!G.ore[i] || G.ore[i] === OIL)) return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : '드릴은 광맥 위에 놓아야 해요';
   if (t === 'pumpjack' && G.ore[i] !== OIL) return '원유 펌프는 유정 위에 놓아야 해요';
   if ((t === 'waterwheel' || t === 'pump') && !nearWater(x, y)) return `${BUILD[t].n}는 물 바로 옆에 놓아야 해요`;
@@ -212,18 +212,46 @@ function canPlace(t, x, y) {
 // 그 자리 건물을 철거하지 않고 바로 바꿀 수 있는 조합 (새 건물 → 바꿀 수 있는 기존 건물)
 const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt'], belt: ['fastbelt'], crossbelt: ['belt', 'fastbelt'] };
 function canReplace(t, old) { return !!(old && REPLACE[t] && REPLACE[t].includes(old.t)); }
+// 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있다
+function canStack(t, old) {
+  if (!old) return false;
+  if (t === 'shaft' && isBeltT(old.t) && old.sh == null) return true;
+  if (isBeltT(t) && old.t === 'shaft') return true;
+  return false;
+}
 
 function build(t, x, y, dir) {
   const err = canPlace(t, x, y);
   if (err) return err;
   const old = at(x, y);
+  if (old && canStack(t, old)) {
+    if (t === 'shaft') {                                   // 컨베이어 아래에 축 깔기
+      for (const k in BUILD.shaft.cost) G.stock[k] -= BUILD.shaft.cost[k];
+      old.sh = dir & 1; G.dirty = true;
+      undoNote({ op: 'shaftOn', x, y });
+      return null;
+    }
+    // 축 위에 컨베이어: 축은 그대로 두고(비용·반환 없이) 컨베이어 칸이 축을 품는다
+    const axis = old.dir & 1;
+    G.grid[idx(x, y)] = null; G.list.splice(G.list.indexOf(old), 1);
+    for (const k in BUILD[t].cost) G.stock[k] -= BUILD[t].cost[k];
+    const b = makeB(t, x, y, dir);
+    b.sh = axis;
+    G.grid[idx(x, y)] = b; G.list.push(b);
+    G.dirty = true;
+    undoNote({ op: 'beltOnShaft', x, y, axis });
+    return null;
+  }
   if (old && canReplace(t, old)) {
     // 옮기던 물건은 그대로 이어받는다
     const keep = old.item ? { item: old.item, from: old.from, p: old.p } : null;
     if (keep) old.item = null;
+    const keepSh = old.sh;
+    if (keepSh != null) { old.sh = null; for (const k in BUILD.shaft.cost) G.stock[k] -= BUILD.shaft.cost[k]; }
     demolish(x, y);
     const e2 = build(t, x, y, dir);
     const nb = at(x, y);
+    if (keepSh != null) { if (!e2 && nb && isBeltT(nb.t)) nb.sh = keepSh; else refund('iron_ingot', BUILD.shaft.cost.iron_ingot); }
     if (!e2 && keep && nb && t === 'crossbelt') nb[(keep.from & 1) ? 'xv' : 'xh'] = { it: keep.item, d: old.dir, p: keep.p };
     else if (!e2 && keep && nb) Object.assign(nb, keep);
     else if (keep) refund(keep.item, 1);
@@ -239,6 +267,8 @@ function build(t, x, y, dir) {
     return null;
   }
   const b = makeB(t, x, y, dir);
+  if (t === 'ubelt') b.ro = tunnelRole(x, y, dir);
+  if (t === 'chaindrive') { const n = nearestChain(b); if (n) b.lk = `${n.x},${n.y}`; }
   G.grid[idx(x, y)] = b;
   G.list.push(b);
   G.dirty = true;
@@ -269,6 +299,7 @@ function demolish(x, y) {
   for (const k in b.inv) refund(k, b.inv[k]);
   b.out.forEach(it => refund(it, 1));
   if (b.item) refund(b.item, 1);
+  if (b.sh != null) for (const k in BUILD.shaft.cost) refund(k, BUILD.shaft.cost[k]);
   if (b.xh) refund(b.xh.it, 1);
   if (b.xv) refund(b.xv.it, 1);
   if (b.fuel) refund('coal', b.fuel);
@@ -283,10 +314,33 @@ function demolish(x, y) {
 }
 
 // ── 동력망 계산 ──────────────────────────────────────────
+// 컨베이어 아래에 축이 깔린 칸(b.sh = 축 방향 0 가로 · 1 세로)도 축처럼 회전력을 전한다
+const isBeltT = t => t === 'belt' || t === 'fastbelt';
+const kinCapable = b => !!BUILD[b.t].kin || (b.sh != null && isBeltT(b.t));
 function kinSide(b, d) {
-  if (!BUILD[b.t].kin) return false;
+  if (!kinCapable(b)) return false;
   if (b.t === 'shaft') return (d & 1) === (b.dir & 1);
+  if (b.sh != null && isBeltT(b.t)) return (d & 1) === (b.sh & 1);
   return true;
+}
+const CHAIN_RANGE = 12, POLE_MACHINE = 4.5, POLE_POLE = 8.5;
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function chainTarget(b) {
+  if (!b.lk) return null;
+  const [x, y] = b.lk.split(',').map(Number);
+  const t = at(x, y);
+  return t && t.t === 'chaindrive' && t !== b && dist2(t, b) <= CHAIN_RANGE ? t : null;
+}
+function nearestChain(b) {
+  let best = null, bd = 1e9;
+  for (const o of G.list) if (o.t === 'chaindrive' && o !== b) { const d = dist2(o, b); if (d <= CHAIN_RANGE && d < bd) { best = o; bd = d; } }
+  return best;
+}
+let CHAIN_LINKS = new Map(), POLE_LINKS = new Map();
+function addLink(map, a, b) {
+  if (!map.has(a)) map.set(a, []);
+  if (!map.has(b)) map.set(b, []);
+  map.get(a).push(b); map.get(b).push(a);
 }
 const elecSide = b => !!BUILD[b.t].elec;
 const fluidSide = b => !!BUILD[b.t].fluid;
@@ -295,18 +349,30 @@ const oilSide = b => !!BUILD[b.t].oil;
 function rebuildNets() {
   G.kin = []; G.elec = []; G.fl = []; G.oil = [];
   for (const b of G.list) { b.kn = -1; b.en = -1; b.fn = -1; b.on = -1; }
+  CHAIN_LINKS = new Map(); POLE_LINKS = new Map();
+  const poles = [], elecs = [];
   for (const b of G.list) {
-    if (BUILD[b.t].kin && b.kn < 0) flood(b, 'kn', G.kin, kinSide, { ang: 0 });
-    if (BUILD[b.t].elec && b.en < 0) flood(b, 'en', G.elec, elecSide, { ratio: 0 });
+    if (b.t === 'chaindrive') { const t = chainTarget(b); if (t) addLink(CHAIN_LINKS, b, t); }
+    if (b.t === 'pole') poles.push(b);
+    else if (BUILD[b.t].elec) elecs.push(b);
+  }
+  for (let i = 0; i < poles.length; i++) {
+    for (let j = i + 1; j < poles.length; j++) if (dist2(poles[i], poles[j]) <= POLE_POLE) addLink(POLE_LINKS, poles[i], poles[j]);
+    for (const e of elecs) if (dist2(poles[i], e) <= POLE_MACHINE) addLink(POLE_LINKS, poles[i], e);
+  }
+  for (const b of G.list) {
+    if (kinCapable(b) && b.kn < 0) flood(b, 'kn', G.kin, kinSide, { ang: 0 }, CHAIN_LINKS);
+    if (BUILD[b.t].elec && b.en < 0) flood(b, 'en', G.elec, elecSide, { ratio: 0 }, POLE_LINKS);
     if (BUILD[b.t].fluid && b.fn < 0) flood(b, 'fn', G.fl, fluidSide, { ratio: 0 });
     if (BUILD[b.t].oil && b.on < 0) flood(b, 'on', G.oil, oilSide, { ratio: 0 });
   }
   for (const b of G.list) if (b.t === 'waterwheel' || b.t === 'pump') b.water = nearWater(b.x, b.y);
   buildRailPaths();
+  pairTunnels();
   G.dirty = false;
 }
 
-function flood(start, key, nets, side, extra) {
+function flood(start, key, nets, side, extra, links) {
   const id = nets.length, net = Object.assign({ m: [] }, extra);
   nets.push(net);
   const stack = [start];
@@ -319,7 +385,31 @@ function flood(start, key, nets, side, extra) {
       const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
       if (nb && nb !== b && nb[key] < 0 && side(nb, opp(d))) { nb[key] = id; stack.push(nb); }
     }
+    const more = links && links.get(b);
+    if (more) for (const nb of more) if (nb[key] < 0) { nb[key] = id; stack.push(nb); }
   }
+}
+
+// ── 지하 컨베이어 ────────────────────────────────────────
+const TUNNEL = 6;
+function pairTunnels() {
+  for (const b of G.list) {
+    if (b.t !== 'ubelt') continue;
+    b.pair = null;
+    if (b.ro === 'out') continue;
+    for (let k = 1; k <= TUNNEL; k++) {
+      const t = at(b.x + DIRS[b.dir][0] * k, b.y + DIRS[b.dir][1] * k);
+      if (t && t.t === 'ubelt' && t.dir === b.dir) { if (t.ro === 'out') b.pair = t; break; }
+    }
+  }
+}
+// 새로 놓는 지하 컨베이어가 출구가 될지: 뒤쪽 6칸 안에 짝 없는 같은 방향 입구가 있으면 출구
+function tunnelRole(x, y, dir) {
+  for (let k = 1; k <= TUNNEL; k++) {
+    const t = at(x - DIRS[dir][0] * k, y - DIRS[dir][1] * k);
+    if (t && t.t === 'ubelt' && t.dir === dir) return t.ro === 'out' ? 'in' : 'out';
+  }
+  return 'in';
 }
 
 const kinNet = b => G.kin[b.kn];
@@ -439,6 +529,9 @@ function insert(t, item, fromDir) {
   switch (t.t) {
     case 'belt': case 'fastbelt':
       if (t.item || t.dir === opp(fromDir)) return false;
+      t.item = item; t.p = 0; t.from = fromDir; return true;
+    case 'ubelt':
+      if (t.ro === 'out' || t.item || fromDir === opp(t.dir)) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
     case 'crossbelt': {
       const k = (fromDir & 1) ? 'xv' : 'xh';
@@ -636,6 +729,20 @@ function tick(dt) {
         }
         break;
       case 'splitter': case 'filter': routeTick(b, dt); break;
+      case 'ubelt':
+        if (b.item) {
+          b.p += dt * BUILD.ubelt.speed;
+          if (b.p >= 1) {
+            b.p = 1;
+            if (b.ro === 'out') {
+              const nb = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+              if (nb && insert(nb, b.item, b.dir)) { b.item = null; b.p = 0; }
+            } else if (b.pair && !b.pair.item) {
+              b.pair.item = b.item; b.pair.p = 0; b.pair.from = b.dir; b.item = null; b.p = 0;
+            }
+          }
+        }
+        break;
       case 'crossbelt':
         for (const k of ['xh', 'xv']) {
           const l = b[k];

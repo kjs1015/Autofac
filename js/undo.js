@@ -36,7 +36,22 @@ function undoLast() {
         if (st.fi) b.fi = st.fi;
         if (st.mode) b.mode = st.mode;
         if (st.tgt) b.tgt = st.tgt;
+        if (st.lk) b.lk = st.lk;
+        if (st.ro) b.ro = st.ro;
+        if (st.sh != null && build('shaft', x, y, st.sh)) failed++;
         for (let l = 1; l < (st.lv || 1); l++) if (doUpgrade(b)) { failed++; break; }
+      }
+    } else if (op.op === 'shaftOn') {
+      const b = at(op.x, op.y);
+      if (b && b.sh != null) { b.sh = null; for (const k in BUILD.shaft.cost) refund(k, BUILD.shaft.cost[k]); }
+    } else if (op.op === 'beltOnShaft') {
+      const b = at(op.x, op.y);
+      if (b && isBeltT(b.t)) {
+        if (b.item) refund(b.item, 1);
+        for (const k in BUILD[b.t].cost) refund(k, BUILD[b.t].cost[k]);
+        G.grid[idx(op.x, op.y)] = null; G.list.splice(G.list.indexOf(b), 1);
+        const s = makeB('shaft', op.x, op.y, op.axis ? 1 : 0);
+        G.grid[idx(op.x, op.y)] = s; G.list.push(s);
       }
     } else if (op.op === 'floor') {
       if (op.old) { if (build(floorType(op.old), op.x, op.y, 0)) failed++; }

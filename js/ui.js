@@ -67,7 +67,7 @@ function setupInput(cv) {
       if (mine && b.dir !== d && b.t !== 'cable') { b.dir = d; G.dirty = true; }
       return;
     }
-    if (b) return;
+    if (b && !canStack(UI.tool, b)) return;
     const err = build(UI.tool, x, y, d);
     if (err) toast(err, 'bad');
     else { refreshAffordable(); if (gesture && gesture.placed) gesture.placed.add(idx(x, y)); }
@@ -82,6 +82,14 @@ function setupInput(cv) {
         g.lx += DIRS[d][0]; g.ly += DIRS[d][1];
         removeAt(g.lx, g.ly, true);
         continue;
+      }
+      // 축을 끌다가 꺾으면 꺾인 칸을 기어박스로
+      if (UI.tool === 'shaft' && g.lastDir != null && (g.lastDir & 1) !== (d & 1)) {
+        const c0 = at(g.lx, g.ly);
+        if (c0 && c0.t === 'shaft' && g.placed.has(idx(g.lx, g.ly))) {
+          const err = build('gearbox', g.lx, g.ly, 0);
+          if (err) toast(err, 'bad'); else refreshAffordable();
+        }
       }
       // 기존 줄에 닿은 칸을 같은 방향으로 계속 지나가면 그 칸을 교차 컨베이어로 바꾼다
       const cur = at(g.lx, g.ly);
@@ -118,7 +126,7 @@ function setupInput(cv) {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       const t = screenToTile(cv, mx, my);
       gesture = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), z0: cam.z, wx: t.wx, wy: t.wy };
-      UI.rect = null;
+      UI.rect = null; UI.ghost = null;
       return;
     }
     if (ptrs.size > 2) return;
@@ -169,7 +177,14 @@ function setupInput(cv) {
       clampCam(cv);
     } else if (gesture.kind === 'stroke') {
       const t = screenToTile(cv, e.clientX, e.clientY);
-      if (inMap(t.x, t.y)) strokeTo(t.x, t.y);
+      if (!inMap(t.x, t.y)) return;
+      if (BUILD[UI.tool].floor) { strokeTo(t.x, t.y); return; }   // 바닥은 바로 칠한다
+      // 나머지 선 건물은 L자 미리보기를 보여 주고 손을 떼면 놓는다
+      const g = gesture, dx = t.x - g.tx, dy = t.y - g.ty;
+      if (g.axis0 == null || Math.max(Math.abs(dx), Math.abs(dy)) <= 1) g.axis0 = Math.abs(dx) >= Math.abs(dy) ? 0 : 1;
+      g.ex = t.x; g.ey = t.y;
+      g.cx2 = g.axis0 === 0 ? t.x : g.tx; g.cy2 = g.axis0 === 0 ? g.ty : t.y;
+      UI.ghost = { tool: UI.tool, path: lPath(g.tx, g.ty, g.cx2, g.cy2, t.x, t.y) };
     } else if (gesture.kind === 'rect') {
       const t = screenToTile(cv, e.clientX, e.clientY);
       UI.rect = { x0: gesture.tx, y0: gesture.ty, x1: Math.max(0, Math.min(G.W - 1, t.x)), y1: Math.max(0, Math.min(G.H - 1, t.y)) };
@@ -200,7 +215,12 @@ function setupInput(cv) {
       if (gesture.built) toast(`${BUILD[UI.tool].n} ${gesture.built}대를 놓았어요${gesture.errs ? ` · ${gesture.errs}칸은 못 놓음(${gesture.err})` : ''}`, gesture.errs ? '' : 'good');
       else if (gesture.err) toast(gesture.err, 'bad');
     }
-    if (gesture && gesture.kind === 'stroke' && UI.tool !== 'del' && gesture.lx === gesture.tx && gesture.ly === gesture.ty) onTap(gesture.tx, gesture.ty);
+    if (gesture && gesture.kind === 'stroke' && BUILD[UI.tool] && !BUILD[UI.tool].floor) {
+      const g = gesture;
+      UI.ghost = null;
+      if (g.ex == null || (g.ex === g.tx && g.ey === g.ty)) onTap(g.tx, g.ty);
+      else if (e.type === 'pointerup') { g.lx = g.tx; g.ly = g.ty; strokeTo(g.cx2, g.cy2); strokeTo(g.ex, g.ey); }
+    } else if (gesture && gesture.kind === 'stroke' && UI.tool !== 'del' && gesture.lx === gesture.tx && gesture.ly === gesture.ty) onTap(gesture.tx, gesture.ty);
     if (gesture && gesture.kind === 'pinch') { gesture = ptrs.size ? { kind: 'none' } : null; endUndo(); updateUndoBtn(); return; }
     if (!ptrs.size) { gesture = null; endUndo(); updateUndoBtn(); }
   };
@@ -227,6 +247,11 @@ function setupInput(cv) {
     const ruin = ruinAt(x, y);
     if (ruin) { openInspect({ ruin, x: ruin.x, y: ruin.y }); return; }
     if (UI.tool !== 'hand' && BUILD[UI.tool]) {
+      if (b && canStack(UI.tool, b)) {
+        const err = build(UI.tool, x, y, UI.tool === 'shaft' ? UI.dir : (b.t === 'shaft' ? UI.dir : b.dir));
+        if (err) toast(err, 'bad'); else { refreshAffordable(); toast(UI.tool === 'shaft' ? '컨베이어 아래에 축을 깔았어요' : '축 위에 컨베이어를 깔았어요', 'good'); }
+        return;
+      }
       if (b && canReplace(UI.tool, b)) {
         const err = build(UI.tool, x, y, b.t === 'belt' || b.t === 'fastbelt' ? b.dir : UI.dir);
         if (err) toast(err, 'bad'); else { refreshAffordable(); toast(`${BUILD[b.t].n}를 ${BUILD[UI.tool].n}로 바꿨어요`, 'good'); }
@@ -248,6 +273,22 @@ function setupInput(cv) {
     if (e.key === 'Escape') { setTool('hand'); closeInspect(); closeSheet(); }
     if (e.key === 'x' || e.key === 'Delete') setTool('del');
   });
+}
+
+// 시작 → 꺾는 점 → 끝을 잇는 L자 길. 각 칸은 [x, y, 나가는 방향]
+function lPath(x0, y0, cx, cy, x1, y1) {
+  const out = [];
+  let x = x0, y = y0, last = UI.dir;
+  const go = (tx, ty) => {
+    while (x !== tx || y !== ty) {
+      const d = x !== tx ? (tx > x ? 0 : 2) : (ty > y ? 1 : 3);
+      out.push([x, y, d]); last = d;
+      x += DIRS[d][0]; y += DIRS[d][1];
+    }
+  };
+  go(cx, cy); go(x1, y1);
+  out.push([x, y, last]);
+  return out;
 }
 
 // ── 구역 철거 · 되돌리기 ─────────────────────────────────
@@ -472,7 +513,7 @@ function chips(obj) {
 }
 function countList(arr) { const o = {}; arr.forEach(i => o[i] = (o[i] || 0) + 1); return o; }
 const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(' + ')} → ${Object.entries(r.out).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(', ')}`;
-const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump',
+const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump', 'chaindrive', 'pole', 'oilpipe',
   'lamp', 'tree', 'flowerbed', 'flag']);
 const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
   'pump', 'mixer', 'station', 'lamp', 'droneport', 'pumpjack', 'refinery', 'launchpad']);
@@ -537,6 +578,25 @@ function renderInspect() {
         <p class="kv">발사 ${ex().stats.launches || 0}회 · 성공할 때마다 크레딧 1000</p>
         <div class="row tight">${b.launch ? '<button class="act" disabled>발사 중…</button>' : `<button class="act ${rocketReady(b) ? 'go' : ''}" data-act="launch" ${rocketReady(b) ? '' : 'aria-disabled="true"'}>${rocketReady(b) ? '발사' : '재료를 다 넣으면 발사할 수 있어요'}</button>`}</div>`;
       if (canTravel()) h += travelButtons();
+    }
+    if (b.sh != null) h += `<p class="kv">아래에 <b>${b.sh ? '세로' : '가로'}</b> 축이 지나가요. 철거하면 축도 함께 철거돼요.</p>`;
+    if (b.t === 'chaindrive') {
+      const tgt = chainTarget(b);
+      const near = G.list.filter(o => o.t === 'chaindrive' && o !== b && dist2(o, b) <= CHAIN_RANGE).sort((p, q) => dist2(p, b) - dist2(q, b));
+      const linkedBy = (CHAIN_LINKS.get(b) || []).length;
+      h += `<h3>체인 연결 (${CHAIN_RANGE}칸 안)</h3><p class="kv">${tgt ? `${Math.round(dist2(tgt, b))}칸 떨어진 체인 드라이브와 이어짐` : '이어진 곳 없음'} · 전체 연결 ${linkedBy}개</p>` +
+        (near.length ? `<div class="targets">${near.slice(0, 8).map(o => `<button class="act ${tgt === o ? 'on' : ''}" data-act="chain" data-id="${o.x},${o.y}">${Math.round(dist2(o, b))}칸 떨어진 것</button>`).join('')}${tgt ? '<button class="act" data-act="chain" data-id="">연결 끊기</button>' : ''}</div>`
+          : `<p class="kv"><em>근처에 다른 체인 드라이브가 없어요</em></p>`);
+    }
+    if (b.t === 'ubelt') {
+      h += `<h3>${b.ro === 'out' ? '출구' : '입구'}</h3><p class="kv">${b.ro === 'out'
+        ? (G.list.some(o => o.t === 'ubelt' && o.pair === b) ? '입구와 이어져 있어요' : '<em>뒤쪽 6칸 안에 같은 방향 입구가 없어요</em>')
+        : (b.pair ? `${Math.round(dist2(b.pair, b))}칸 앞 출구와 이어져 있어요` : '<em>앞쪽 6칸 안에 같은 방향 출구가 없어요</em>')}</p>
+        <div class="row tight"><button class="act ${b.ro !== 'out' ? 'on' : ''}" data-act="ro" data-id="in">입구</button><button class="act ${b.ro === 'out' ? 'on' : ''}" data-act="ro" data-id="out">출구</button></div>`;
+    }
+    if (b.t === 'pole') {
+      const links = POLE_LINKS.get(b) || [];
+      h += `<p class="kv">이어진 전신주 <b>${links.filter(o => o.t === 'pole').length}</b> · 전기 기계 <b>${links.filter(o => o.t !== 'pole').length}</b></p>`;
     }
     if (b.t === 'droneport') {
       h += `<h3>기지 종류</h3><div class="row tight">
@@ -789,6 +849,8 @@ function setupInspect() {
       case 'upgrade': { const err = doUpgrade(b); toast(err || `레벨 ${b.lv}로 올렸어요`, err ? 'bad' : 'good'); G.dirty = true; renderInspect(); refreshAffordable(); break; }
       case 'launch': { const err = startLaunch(b); if (err) toast(err, 'bad'); renderInspect(); break; }
       case 'travel': travelTo(a.dataset.id); break;
+      case 'chain': b.lk = a.dataset.id || null; G.dirty = true; renderInspect(); break;
+      case 'ro': b.ro = a.dataset.id; G.dirty = true; renderInspect(); break;
       case 'dmode': setDroneMode(b, a.dataset.id); renderInspect(); break;
       case 'dtgt': b.tgt = a.dataset.id; renderInspect(); break;
       case 'mode': if (b.mode !== a.dataset.id) { resetCart(b); b.mode = a.dataset.id; b.cart = null; G.dirty = true; } renderInspect(); break;
@@ -861,6 +923,7 @@ function helpSheet() {
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
     <li><b>컨베이어 합치기와 교차.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌고 멈추면 합쳐지고, 그대로 가로질러 지나가면 겹친 칸이 <i>교차 컨베이어</i>가 되어 두 줄이 섞이지 않고 지나가요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
+    <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 전선 없이 전기를, <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
     <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>
     <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 같은 기계(용광로, 드릴, 분쇄기, 압착기 등)를 같은 방향으로 나란히 붙이면 물건이 옆 기계를 통과해 줄 끝 너머로 나가요.</li>
