@@ -60,12 +60,17 @@ function setupInput(cv) {
       return;
     }
     if (b && b.t === UI.tool) {
-      if (b.dir !== d && b.t !== 'cable') { b.dir = d; G.dirty = true; }
+      // 이번에 그린 칸이거나, 기존 컨베이어 위에서 시작한 편집일 때만 방향을 바꾼다.
+      // 빈 곳에서 끌어 와 기존 줄에 닿으면 기존 줄은 그대로 두고 옆으로 합쳐진다.
+      const g = gesture;
+      const mine = !g || g.edit || (g.placed && g.placed.has(idx(x, y)));
+      if (mine && b.dir !== d && b.t !== 'cable') { b.dir = d; G.dirty = true; }
       return;
     }
     if (b) return;
     const err = build(UI.tool, x, y, d);
-    if (err) toast(err, 'bad'); else refreshAffordable();
+    if (err) toast(err, 'bad');
+    else { refreshAffordable(); if (gesture && gesture.placed) gesture.placed.add(idx(x, y)); }
   }
 
   function strokeTo(nx, ny) {
@@ -98,6 +103,7 @@ function setupInput(cv) {
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    UI.busy = true;
     if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()];
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -107,8 +113,10 @@ function setupInput(cv) {
     }
     if (ptrs.size > 2) return;
     const t = screenToTile(cv, e.clientX, e.clientY);
+    const sb = at(t.x, t.y);
     gesture = { kind: 'tap', sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, tx: t.x, ty: t.y, lx: t.x, ly: t.y,
-                mouseBtn: e.pointerType === 'mouse' ? e.button : 0 };
+                mouseBtn: e.pointerType === 'mouse' ? e.button : 0,
+                placed: new Set(), edit: !!(sb && sb.t === UI.tool) };
   });
 
   cv.addEventListener('pointermove', e => {
@@ -151,6 +159,7 @@ function setupInput(cv) {
   const end = e => {
     if (!ptrs.has(e.pointerId)) return;
     ptrs.delete(e.pointerId);
+    UI.busy = ptrs.size > 0;
     if (gesture && gesture.kind === 'tap' && e.type === 'pointerup') onTap(gesture.tx, gesture.ty);
     if (gesture && gesture.kind === 'stroke' && UI.tool !== 'del' && gesture.lx === gesture.tx && gesture.ly === gesture.ty) onTap(gesture.tx, gesture.ty);
     if (gesture && gesture.kind === 'pinch') { gesture = ptrs.size ? { kind: 'none' } : null; return; }
@@ -772,6 +781,7 @@ function helpSheet() {
     <li><b>납품.</b> 만든 물건을 본부로 보내면 창고에 쌓이고 목표가 올라갑니다. 목표를 달성하면 새 건물이 열립니다.</li>
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
+    <li><b>컨베이어 합치기.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌면 기존 줄은 그대로 두고 합쳐져요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
     <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 같은 기계(용광로, 드릴, 분쇄기, 압착기 등)를 같은 방향으로 나란히 붙이면 물건이 옆 기계를 통과해 줄 끝 너머로 나가요.</li>
     <li><b>선별기와 창고 상자.</b> 섞인 컨베이어는 <i>선별기</i>로 나누고, 생산이 들쭉날쭉한 곳에는 <i>창고 상자</i>를 끼워 두세요.</li>
     <li><b>날씨와 밤.</b> 하루는 12분이에요. 비가 오면 물레바퀴, 강풍이 불면 풍차가 강해지고 가뭄에는 물레바퀴가 약해져요. 위쪽 날씨 버튼에서 다음 날씨를 미리 볼 수 있어요.</li>

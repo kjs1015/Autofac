@@ -226,7 +226,36 @@
     }
   }
 
+  // ── 자동 업데이트 (GitHub 사이트용) ─────────────────────
+  // version.json의 버전이 이 페이지와 다르면, 손을 떼고 창이 닫혀 있을 때 저장하고 새로고침한다.
+  // claude.ai 아티팩트에는 version.json이 없어서 아무 일도 하지 않는다(그쪽은 원래 자동으로 바뀜).
+  function setupAutoUpdate() {
+    const meta = document.querySelector('meta[name="autofac-version"]');
+    const cur = meta && meta.content;
+    if (!cur || location.protocol === 'file:') return;
+    let pending = null, misses = 0;
+    const check = async () => {
+      if (pending || misses > 3) return;
+      try {
+        const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) { misses++; return; }
+        const j = await r.json();
+        if (j && j.v && j.v !== cur) { pending = j.v; toast('새 버전이 있어요. 잠시 뒤 저장하고 업데이트할게요', 'good'); }
+      } catch (e) { misses++; }
+    };
+    check();
+    setInterval(check, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(() => {
+      if (!pending || UI.busy || !document.getElementById('sheet').hidden) return;
+      saveLocal({ x: Math.round(cam.x), y: Math.round(cam.y), z: Math.round(cam.z * 100) / 100 });
+      const v = pending; pending = null;
+      location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+    }, 3000);
+  }
+
   const hot = window.claude && window.claude.hot;
+  setTimeout(setupAutoUpdate, 5000);
   if (hot && typeof hot.ready === 'function') hot.ready(boot);
   else boot(hot && hot.data ? hot.data : null);
 })();

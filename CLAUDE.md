@@ -5,7 +5,8 @@
 ## 업데이트할 때마다
 
 1. 코드를 고친 뒤 Playwright로 iPad 화면(`devices['iPad Pro 11 landscape']`)에서 열어 콘솔 오류가 없는지 본다.
-2. `main` 브랜치에 커밋하고 GitHub에 push한다.
+2. `python3 tools/stamp_version.py`로 버전을 찍고(GitHub 사이트 자동 업데이트용), `main` 브랜치에 커밋하고 GitHub에 push한다.
+   GitHub Pages(https://kjs1015.github.io/Autofac/)는 1분마다 `version.json`을 확인해 새 버전이면 저장 후 스스로 새로고침한다.
 3. `python3 tools/build_artifact.py <스크래치 경로>/autofac.html`로 한 파일을 만들고,
    같은 아티팩트 https://claude.ai/artifact/MbqnutVpaqMxCABkb9WWKQ 에 `url`로 다시 게시한다.
    capabilities는 `{"db": {}, "user": {}, "downloads": true}`를 유지한다(클라우드 저장과 백업 파일).
