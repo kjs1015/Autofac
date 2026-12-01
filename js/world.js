@@ -158,6 +158,8 @@ function makeB(t, x, y, dir) {
   if (t === 'refinery') b.rec = RECIPES.refine[0].id;
   if (t === 'station') { b.mode = 'load'; b.cart = null; }
   if (t === 'droneport') { b.mode = 'send'; b.tgt = null; b.drones = []; }
+  if (t === 'telepad') { b.mode = 'send'; b.tgt = null; }
+  if (t === 'qasm') b.rec = RECIPES.asm[0].id;
   return b;
 }
 
@@ -201,7 +203,9 @@ function canPlace(t, x, y) {
   if (ruinAt(x, y)) return '유적이 있는 자리예요. 눌러서 고쳐 보세요';
   if (BUILD[t].floor) { if (G.floor[i] === BUILD[t].floor) return '이미 같은 바닥이에요'; }
   else if (G.grid[i] && !canReplace(t, G.grid[i]) && !canStack(t, G.grid[i])) return '이미 건물이 있어요';
-  if ((t === 'drill' || t === 'edrill') && (!G.ore[i] || G.ore[i] === OIL)) return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : '드릴은 광맥 위에 놓아야 해요';
+  if ((t === 'drill' || t === 'edrill') && (!G.ore[i] || G.ore[i] === OIL || G.ore[i] === CRYSTAL))
+    return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : G.ore[i] === CRYSTAL ? '에테르 결정은 레이저 드릴로만 캘 수 있어요' : '드릴은 광맥 위에 놓아야 해요';
+  if (t === 'laser' && (!G.ore[i] || G.ore[i] === OIL)) return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : '레이저 드릴은 광맥 위에 놓아야 해요';
   if (t === 'pumpjack' && G.ore[i] !== OIL) return '원유 펌프는 유정 위에 놓아야 해요';
   if ((t === 'waterwheel' || t === 'pump') && !nearWater(x, y)) return `${BUILD[t].n}는 물 바로 옆에 놓아야 해요`;
   const c = BUILD[t].cost;
@@ -327,7 +331,7 @@ function demolish(x, y) {
   if (b.t === 'pole') for (const o of G.list) if (o.wi) o.wi = o.wi.filter(k => k !== `${x},${y}`);
   if (b.xh) refund(b.xh.it, 1);
   if (b.xv) refund(b.xv.it, 1);
-  if (b.fuel) refund('coal', b.fuel);
+  if (b.fuel) refund(BUILD[b.t].fuelItem || 'coal', b.fuel);
   if (b.cur) for (const k in b.cur.in) refund(k, b.cur.in[k]);
   if (b.cart && b.cart.items) b.cart.items.forEach(it => refund(it, 1));
   refundUpgrades(b);
@@ -444,6 +448,32 @@ function flood(start, key, nets, side, extra, links) {
     const more = links && links.get(b);
     if (more) for (const nb of more) if (nb[key] < 0) { nb[key] = id; stack.push(nb); }
   }
+}
+
+// ── 순간이동 패드 ────────────────────────────────────────
+function telepadTarget(b) {
+  if (b.tgt) {
+    const [x, y] = b.tgt.split(',').map(Number);
+    const t = at(x, y);
+    if (t && t.t === 'telepad' && t.mode === 'recv' && t !== b) return t;
+  }
+  let best = null, bd = 1e9;
+  for (const o of G.list) if (o.t === 'telepad' && o.mode === 'recv' && o !== b) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < bd) { best = o; bd = d; } }
+  return best;
+}
+function telepadTick(b, dt) {
+  const power = elecRatio(b);
+  if (b.mode === 'recv') {
+    if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
+    b.st = power > 0 ? (b.out.length ? 'work' : 'idle') : 'nopower';
+    return;
+  }
+  const t = telepadTarget(b);
+  if (!t || power <= 0) { b.st = 'nopower'; return; }
+  b.p = Math.min(4, (b.p || 0) + dt * 4 * power);
+  let moved = false;
+  while (b.p >= 1 && b.out.length && t.out.length < 80) { t.out.push(b.out.shift()); b.p -= 1; moved = true; stat('teleports'); }
+  b.st = moved || b.out.length ? 'work' : 'idle';
 }
 
 // ── 지하 컨베이어 ────────────────────────────────────────
@@ -631,7 +661,8 @@ function acceptsItem(b, item) {
   if (b.t === 'droneport') return droneAccepts(b, item) ? 'store' : false;
   if (b.t === 'launchpad') return ROCKET[item] && (b.inv[item] || 0) < ROCKET[item] ? 'inv' : false;
   if (def.store) return b.out.length < def.store ? 'store' : false;
-  if (def.fuel && item === 'coal') {
+  if (b.t === 'telepad') return b.mode === 'send' && b.out.length < 40 ? 'store' : false;
+  if (def.fuel && item === (def.fuelItem || 'coal')) {
     if (b.fuel < 8) return 'fuel';
     if (!def.recipes) return false;
   }
@@ -707,7 +738,7 @@ function ratePerMin(item) {
 // ── 수동 작업 (막혔을 때 탈출구) ──────────────────────────
 function manualMine(x, y) {
   const o = G.ore[idx(x, y)];
-  if (!o || !ORE_ITEM[o] || at(x, y)) return null;
+  if (!o || !ORE_ITEM[o] || o === CRYSTAL || at(x, y)) return null;
   refund(ORE_ITEM[o], 1);
   stat('mined');
   G.fx.push({ x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `+1 ${itemName(ORE_ITEM[o])}`, t: 0 });
@@ -829,6 +860,7 @@ function tick(dt) {
     n.gen = 0; n.use = 0;
     for (const b of n.m) {
       if (b.t === 'dynamo' && kinOk(b)) n.gen += Math.round(BUILD.dynamo.gen * lvMul(b) * kinSpeed(b));
+      if (b.t === 'fusion' && b.burn > 0) n.gen += Math.round(BUILD.fusion.gen * lvMul(b));
       if (b.t === 'coalgen' && b.burn > 0) n.gen += Math.round(BUILD.coalgen.gen * lvMul(b) * (1 + 0.5 * waterRatio(b)));
       n.use += BUILD[b.t].use || 0;
     }
@@ -898,7 +930,10 @@ function tick(dt) {
         if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
         break;
       case 'drill': drillTick(b, dt, kinSpeed(b)); break;
-      case 'edrill': drillTick(b, dt, elecRatio(b)); break;
+      case 'edrill': case 'laser': drillTick(b, dt, elecRatio(b)); break;
+      case 'resonator': case 'charger': case 'qasm': machineTick(b, dt, elecRatio(b)); break;
+      case 'fusion': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
+      case 'telepad': telepadTick(b, dt); break;
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;
       case 'furnace': machineTick(b, dt, 1); break;
       case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;

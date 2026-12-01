@@ -7,10 +7,11 @@ const opp = d => (d + 2) & 3;
 
 // 광맥 종류 (지도 ore 배열 값). 값은 저장 파일에 그대로 들어가므로 번호를 바꾸지 말 것.
 // 5: 유정(원유는 아이템이 아니라 송유관으로 흐른다)
-const ORE_ITEM = [null, 'iron_ore', 'copper_ore', 'coal', 'stone', null];
-const ORE_NAME = ['', '철광맥', '구리광맥', '석탄층', '암반', '유정'];
-const ORE_TINT = ['', '#a5675a', '#3fa58b', '#1d1e22', '#b8b3a6', '#140f0c'];
-const OIL = 5;
+// 6: 에테르 결정 (레이저 드릴로만 캔다)
+const ORE_ITEM = [null, 'iron_ore', 'copper_ore', 'coal', 'stone', null, 'ether_ore'];
+const ORE_NAME = ['', '철광맥', '구리광맥', '석탄층', '암반', '유정', '에테르 결정'];
+const ORE_TINT = ['', '#a5675a', '#3fa58b', '#1d1e22', '#b8b3a6', '#140f0c', '#a77bff'];
+const OIL = 5, CRYSTAL = 6;
 
 // ── 아이템 ───────────────────────────────────────────────
 // 키는 저장 파일에 쓰이므로 이름을 바꾸지 말 것. s: 그리기 모양
@@ -42,6 +43,11 @@ const ITEMS = {
   plastic:        { n: '플라스틱',   c: '#e9e4d6', s: 'plate' },
   rocket_fuel:    { n: '로켓 연료',  c: '#d9503f', s: 'cell' },
   rocket_part:    { n: '로켓 부품',  c: '#c9d2da', s: 'part' },
+  ether_ore:      { n: '에테르 원석', c: '#9a74e8', s: 'shard' },
+  ether_crystal:  { n: '정제 결정',   c: '#c9a8ff', s: 'gem' },
+  energy_cell:    { n: '에너지 셀',   c: '#5fe0d0', s: 'cell' },
+  quantum_chip:   { n: '양자 칩',     c: '#8f6cf0', s: 'chip' },
+  graviton_coil:  { n: '중력자 코일', c: '#6fd6ff', s: 'coil' },
   credit:         { n: '크레딧',     c: '#f2c14e', s: 'coin', virtual: true },   // 창고에만 쌓이는 화폐
 };
 const ITEM_ORDER = Object.keys(ITEMS);
@@ -77,6 +83,12 @@ const RECIPES = {
     { id: 'plastic',     in: { coal: 1 }, out: { plastic: 2 },     t: 3 },
     { id: 'rocket_fuel', in: { coal: 2 }, out: { rocket_fuel: 1 }, t: 6 },
   ],
+  resonate: [
+    { id: 'ether_crystal', in: { ether_ore: 1 }, out: { ether_crystal: 1 }, t: 3 },
+  ],
+  charge: [
+    { id: 'energy_cell', in: { ether_crystal: 2, battery: 1 }, out: { energy_cell: 1 }, t: 6 },
+  ],
   mixer: [
     { id: 'concrete', in: { sand: 2, stone: 1 }, out: { concrete: 2 }, t: 3 },
   ],
@@ -89,9 +101,11 @@ const RECIPES = {
     { id: 'battery',     in: { steel: 1, copper_plate: 2, coal: 2 },         out: { battery: 1 },     t: 5 },
     { id: 'servo',       in: { motor: 1, adv_circuit: 1, steel_beam: 2 },    out: { servo: 1 },       t: 8 },
     { id: 'robot_arm',   in: { servo: 2, steel_beam: 4, adv_circuit: 2 },    out: { robot_arm: 1 },   t: 12 },
-    { id: 'core',        in: { robot_arm: 2, battery: 4, adv_circuit: 4 },   out: { core: 1 },        t: 20 },
+    { id: 'core',        in: { robot_arm: 2, quantum_chip: 2, graviton_coil: 1 }, out: { core: 1 },   t: 20 },
     { id: 'circuit_plastic', in: { plastic: 1, copper_wire: 3 },             out: { circuit: 2 },     t: 3 },
     { id: 'rocket_part', in: { steel_beam: 4, plastic: 4, adv_circuit: 2 },  out: { rocket_part: 1 }, t: 10 },
+    { id: 'quantum_chip', in: { ether_crystal: 1, adv_circuit: 1, plastic: 2 }, out: { quantum_chip: 1 }, t: 8 },
+    { id: 'graviton_coil', in: { energy_cell: 1, quantum_chip: 1, steel_beam: 4 }, out: { graviton_coil: 1 }, t: 12 },
   ],
 };
 const recipeById = (set, id) => RECIPES[set].find(r => r.id === id) || RECIPES[set][0];
@@ -109,6 +123,7 @@ const CATS = [
   { id: 'rail', n: '레일' },
   { id: 'drone', n: '드론' },
   { id: 'oil', n: '원유' },
+  { id: 'sf', n: '첨단' },
   { id: 'space', n: '우주' },
   { id: 'deco', n: '꾸미기' },
 ];
@@ -186,6 +201,18 @@ const BUILD = {
   refinery:   { n: '정제소', cat: 'oil', cost: { steel_beam: 20, circuit: 20, concrete: 20 }, elec: true, use: 40, oil: true, burnOil: 10,
                 recipes: 'refine', out: true, choose: true, up: true,
                 d: '원유와 석탄으로 플라스틱이나 로켓 연료를 만듭니다. 전력 40kW, 원유 초당 10.' },
+  laser:      { n: '레이저 드릴', cat: 'sf', cost: { steel_beam: 10, adv_circuit: 5, glass: 10 }, elec: true, use: 60, out: true, rate: 2, up: true,
+                d: '어떤 광맥이든 초당 2개를 캡니다. 에테르 결정은 레이저 드릴로만 캘 수 있어요. 전력 60kW.' },
+  resonator:  { n: '결정 공명기', cat: 'sf', cost: { steel_beam: 10, glass: 20, circuit: 10 }, elec: true, use: 40, recipes: 'resonate', out: true, up: true,
+                d: '에테르 원석을 공명시켜 정제 결정으로 만듭니다. 전력 40kW.' },
+  charger:    { n: '에너지 셀 충전기', cat: 'sf', cost: { steel_beam: 20, adv_circuit: 10, ether_crystal: 10 }, elec: true, use: 50, recipes: 'charge', out: true, up: true,
+                d: '정제 결정 2와 배터리 1로 에너지 셀을 만듭니다. 전력 50kW.' },
+  fusion:     { n: '핵융합로', cat: 'sf', cost: { steel_beam: 60, adv_circuit: 30, ether_crystal: 40, concrete: 40 }, elec: true, gen: 600, fuel: 30, fuelItem: 'energy_cell', up: true,
+                d: '에너지 셀 하나로 30초 동안 전력 600kW를 냅니다. 연결된 전력망에 쓰는 곳이 있을 때만 셀을 태워요.' },
+  qasm:       { n: '양자 조립기', cat: 'sf', cost: { steel_beam: 30, quantum_chip: 10, ether_crystal: 20 }, elec: true, use: 80, recipes: 'asm', out: true, choose: true, mul: 3, up: true,
+                d: '조립기와 같은 레시피를 3배 빠르게 만듭니다. 전력 80kW.' },
+  telepad:    { n: '순간이동 패드', cat: 'sf', cost: { graviton_coil: 2, quantum_chip: 4, steel_beam: 20 }, elec: true, use: 30, out: true,
+                d: '보내기 패드에 들어온 물건을 같은 행성의 받기 패드로 곧바로 보냅니다(초당 4개). 받기 패드는 화살표 쪽으로 내보내요. 전력 30kW.' },
   launchpad:  { n: '우주 발사대', cat: 'space', cost: { steel_beam: 100, concrete: 200, adv_circuit: 50 },
                 d: '로켓 부품 50, 로켓 연료 50, 자동화 코어 1을 컨베이어로 넣으면 로켓을 쏠 수 있어요. 첫 발사에 성공하면 붉은 행성으로 갈 수 있습니다.' },
   floor_brick:    { n: '벽돌 바닥', cat: 'deco', cost: { stone: 1 }, line: true, floor: 1, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
@@ -203,7 +230,7 @@ const START_UNLOCK = ['belt', 'crossbelt', 'shaft', 'gearbox', 'waterwheel', 'dr
   'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',
-  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport', 'pumpjack', 'refinery', 'accu']);
+  'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport', 'pumpjack', 'refinery', 'accu', 'laser', 'resonator', 'charger', 'fusion', 'qasm']);
 // 행성 (지도마다 따로 저장, 창고·목표·업적은 함께 쓴다)
 const WORLDS = {
   home: { n: '고향 행성', hub: '본부' },
@@ -236,14 +263,14 @@ const GOALS = [
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
   { id: 'motor', t: '모터 라인', need: { motor: 800 }, unlock: ['pumpjack', 'oilpipe', 'refinery'],
     d: '톱니·회로·구리선을 한 조립기로 모아 모터를 만드세요.' },
-  { id: 'frame', t: '강철 골조', need: { steel_beam: 1600, circuit: 2400 }, unlock: [],
-    d: '공장을 크게 넓힐 때입니다. 강철 빔과 회로를 대량으로 납품하세요.' },
-  { id: 'advanced', t: '고급 부품', need: { adv_circuit: 1200, battery: 800 }, unlock: [],
-    d: '정밀 회로와 배터리 라인을 세우세요.' },
-  { id: 'servo', t: '서보 공정', need: { servo: 1000 }, unlock: [],
-    d: '모터, 정밀 회로, 강철 빔을 모아 서보 모터를 만드세요.' },
-  { id: 'robot_arm', t: '로봇 팔', need: { robot_arm: 450 }, unlock: [],
-    d: '서보 모터 두 개로 로봇 팔 하나를 조립합니다.' },
-  { id: 'core', t: '자동화 코어', need: { core: 200 }, unlock: ['launchpad'], ending: true,
-    d: '로봇 팔, 배터리, 정밀 회로로 자동화 코어를 완성하면 공장이 스스로 돌아갑니다.' },
+  { id: 'frame', t: '강철 골조', need: { steel_beam: 1600, circuit: 2400 }, unlock: ['laser', 'resonator'],
+    d: '공장을 크게 넓힐 때입니다. 강철 빔과 회로를 대량으로 납품하세요. 달성하면 먼 땅의 에테르 결정을 캘 레이저 드릴이 열려요.' },
+  { id: 'advanced', t: '고급 부품', need: { adv_circuit: 1200, battery: 800, ether_crystal: 500 }, unlock: ['charger', 'fusion', 'qasm'],
+    d: '정밀 회로와 배터리 라인을 세우고, 레이저 드릴과 결정 공명기로 정제 결정을 모으세요.' },
+  { id: 'servo', t: '서보 공정', need: { servo: 700, energy_cell: 300 }, unlock: ['telepad'],
+    d: '서보 모터를 만들고, 에너지 셀로 핵융합로를 돌려 전력을 키우세요.' },
+  { id: 'robot_arm', t: '로봇 팔', need: { robot_arm: 350, quantum_chip: 300 }, unlock: [],
+    d: '로봇 팔과 양자 칩을 조립하세요. 양자 조립기가 있으면 훨씬 빨라요.' },
+  { id: 'core', t: '자동화 코어', need: { core: 160 }, unlock: ['launchpad'], ending: true,
+    d: '로봇 팔, 양자 칩, 중력자 코일로 자동화 코어를 완성하면 공장이 스스로 돌아갑니다.' },
 ];

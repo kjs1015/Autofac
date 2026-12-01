@@ -41,7 +41,7 @@
 }
 ```
 
-건물 상태 객체의 키: `it`(실은 물건) `f`(들어온 방향) `p`(진행도) `inv`(재료) `out`(출력 대기/상자·역 내용) `fu`(석탄) `bu`(남은 연소) `rec`(조립기 레시피 id) `fi`(선별기 물건) `rr`(분배 순번) `cur`(만드는 중인 레시피 `{in, out, t, p}` 통째로) `lv`(업그레이드 레벨, 없으면 1) `mode`(화물역 `load`/`unload`, 드론 기지 `send`/`recv`/`fuel`) `cart`(화차 `{s, dir, items, wait}`) `tgt`(드론 보낼 곳 `"x,y"`) `drones`(드론 `[{x, y, st, items, charge, tx, ty}]`, 모두 기지에서 충전이 끝났으면 생략) `xl`(교차 컨베이어의 가로·세로 칸 `{h: {it, d, p}, v: {it, d, p}}`) `sh`(컨베이어 아래 축의 방향 0 가로 · 1 세로) `lk`(체인 드라이브가 이어진 상대 `"x,y"`) `ro`(지하 컨베이어 `in` 입구 · `out` 출구) `cb`(건물 아래로 전선이 지나감) `wi`(전신주에서 건 공중 전선 상대 `["x,y", ...]`) `rt`(변속기 비율 0.5·1·2·4, 없으면 2) `cg`(축전기 저장량 kJ).
+건물 상태 객체의 키: `it`(실은 물건) `f`(들어온 방향) `p`(진행도) `inv`(재료) `out`(출력 대기/상자·역 내용) `fu`(석탄) `bu`(남은 연소) `rec`(조립기 레시피 id) `fi`(선별기 물건) `rr`(분배 순번) `cur`(만드는 중인 레시피 `{in, out, t, p}` 통째로) `lv`(업그레이드 레벨, 없으면 1) `mode`(화물역 `load`/`unload`, 드론 기지 `send`/`recv`/`fuel`, 순간이동 패드 `send`/`recv`) `cart`(화차 `{s, dir, items, wait}`) `tgt`(드론 보낼 곳 `"x,y"`) `drones`(드론 `[{x, y, st, items, charge, tx, ty}]`, 모두 기지에서 충전이 끝났으면 생략) `xl`(교차 컨베이어의 가로·세로 칸 `{h: {it, d, p}, v: {it, d, p}}`) `sh`(컨베이어 아래 축의 방향 0 가로 · 1 세로) `lk`(체인 드라이브가 이어진 상대 `"x,y"`) `ro`(지하 컨베이어 `in` 입구 · `out` 출구) `cb`(건물 아래로 전선이 지나감) `wi`(전신주에서 건 공중 전선 상대 `["x,y", ...]`) `rt`(변속기 비율 0.5·1·2·4, 없으면 2) `cg`(축전기 저장량 kJ).
 
 `extra` 아래 항목(모두 선택, 없으면 기본값으로 시작):
 
@@ -49,17 +49,18 @@
 | --- | --- |
 | `clock` | 게임 속 시각(초). 하루 720초 |
 | `wx` | 날씨 `{k, until, next}` |
-| `stats` | 누적 통계 (`built`, `mined`, `contracts`, `weekly`, `ruins`, `upgrades`, `trips`, `droneTrips`, `overload`, `nightGoal`) |
+| `stats` | 누적 통계 (`built`, `mined`, `contracts`, `weekly`, `ruins`, `upgrades`, `trips`, `droneTrips`, `teleports`, `launches`, `overload`, `nightGoal`) |
 | `ach` | 달성한 업적 `{id: 달성 시각}` |
 | `bestGrade` | 지금까지 가장 높은 공장 등급 번호 |
 | `contracts` | 의뢰 `{slots: [...3], weekly}` |
 | `ruins` | 유적 `[{x, y, k, t, done}]` (처음 불러올 때 시드로 한 번 만들어 저장) |
 | `floor` | 바닥 칠 (RLE, 0 없음 · 1 벽돌 · 2 철판 · 3 콘크리트) |
+| `crystv` | 이 지도에 에테르 결정 광맥을 만들어 넣었는지 (행성마다 따로) |
 | `oilv` | 이 지도에 유정을 만들어 넣었는지 (이전 저장에는 처음 불러올 때 한 번 추가) |
 | `world` | 지금 있는 행성 id (`home` 기본, `red`) |
 | `worlds` | 다른 행성들 `{id: {map, hub, b, cam, floor?, ruins?, oilv?}}`. 맨 위 `map`/`hub`/`b`와 같은 모양 |
 
-지도 값: `terrain` 0 땅 · 1 물 · 2 바위, `ore` 0 없음 · 1 철 · 2 구리 · 3 석탄 · 4 돌 · 5 유정.
+지도 값: `terrain` 0 땅 · 1 물 · 2 바위, `ore` 0 없음 · 1 철 · 2 구리 · 3 석탄 · 4 돌 · 5 유정 · 6 에테르 결정.
 행성마다 따로인 것은 지도·건물·`floor`·`ruins`·`oilv`이고, 창고·납품·목표·업적·의뢰·날씨는 함께 씁니다.
 
 ## 바꿀 때 지킬 것

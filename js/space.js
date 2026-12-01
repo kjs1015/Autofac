@@ -5,7 +5,31 @@
 // 행성마다 따로인 것: 지도, 건물, 바닥(extra.floor), 유적(extra.ruins), 유정 생성 표시(extra.oilv)
 
 const worldId = () => (G.extra && WORLDS[G.extra.world]) ? G.extra.world : 'home';
-const WORLD_KEYS = ['floor', 'ruins', 'oilv'];
+const WORLD_KEYS = ['floor', 'ruins', 'oilv', 'crystv'];
+
+// 에테르 결정 광맥: 본부에서 먼 곳에 몇 군데 (이전 저장에도 한 번 추가)
+function ensureCrystal() {
+  const e = ex();
+  if (e.crystv) return;
+  const rnd = mulberry32((G.seed ^ 0xe7e7) >>> 0);
+  const hc = hubCenter(), hx = hc.x / TS, hy = hc.y / TS;
+  const want = worldId() === 'red' ? 9 : 6, minD = worldId() === 'red' ? 18 : 30;
+  let placed = 0, guard = 0;
+  while (placed < want && guard++ < 4000) {
+    const x = 4 + Math.floor(rnd() * (G.W - 8)), y = 4 + Math.floor(rnd() * (G.H - 8));
+    if (Math.hypot(x - hx, y - hy) < minD) continue;
+    let ok = true;
+    for (let dy = -3; dy <= 3 && ok; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const xx = Math.max(0, Math.min(G.W - 1, x + dx)), yy = Math.max(0, Math.min(G.H - 1, y + dy)), i = idx(xx, yy);
+      if (G.terrain[i] || G.ore[i] || G.grid[i] || ruinAt(xx, yy)) { ok = false; break; }
+    }
+    if (!ok) continue;
+    blob(x, y, 1.6 + rnd() * 1.4, rnd, i => { if (!G.terrain[i] && !G.ore[i] && !G.grid[i]) G.ore[i] = CRYSTAL; });
+    placed++;
+  }
+  e.crystv = 1;
+  terrainCanvas = null;
+}
 
 // 유정이 없는 지도(이전 버전 저장 포함)에 유정을 한 번 만들어 넣는다
 function ensureOil() {

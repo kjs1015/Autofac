@@ -55,7 +55,15 @@ function buildTerrain() {
       x2.fillRect(px + hx * 34 + 2, py + hash(x + k, y * 5) * 34 + 2, 2, 4);
     }
     const o = G.ore[i];
-    if (o === OIL) {
+    if (o === CRYSTAL) {
+      x2.fillStyle = 'rgba(30,14,50,0.45)'; x2.fillRect(px, py, TS, TS);
+      for (let k = 0; k < 4; k++) {
+        const ax = px + 6 + hash(x * 13 + k, y * 7) * 26, ay = py + 10 + hash(x * 3, y * 11 + k) * 24, s2 = 4 + hash(x + k, y * 2) * 5;
+        x2.fillStyle = k % 2 ? '#c9a8ff' : '#8f6cf0';
+        x2.beginPath(); x2.moveTo(ax, ay - s2 * 1.6); x2.lineTo(ax + s2 * 0.6, ay); x2.lineTo(ax, ay + s2 * 0.4); x2.lineTo(ax - s2 * 0.6, ay); x2.closePath(); x2.fill();
+        x2.fillStyle = 'rgba(255,255,255,0.35)'; x2.fillRect(ax - 0.8, ay - s2 * 1.2, 1.6, s2 * 0.9);
+      }
+    } else if (o === OIL) {
       x2.fillStyle = 'rgba(10,8,6,0.55)'; x2.fillRect(px, py, TS, TS);
       x2.fillStyle = '#120d0a';
       x2.beginPath(); x2.ellipse(px + 20 + (h - 0.5) * 8, py + 20, 13, 9, h * 3, 0, Math.PI * 2); x2.fill();
@@ -175,6 +183,23 @@ function drawItem(ctx, item, x, y, s) {
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#d9503f'; ctx.fillRect(-5, 4, 10, 3);
       ctx.fillStyle = '#3f7fc4'; ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, 7); ctx.fill();
+      break;
+    case 'shard':
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, -1); ctx.lineTo(2, 7); ctx.lineTo(-4, 6); ctx.lineTo(-5, -2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-1, -5, 2, 6);
+      break;
+    case 'gem':
+      ctx.shadowColor = it.c; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, -2); ctx.lineTo(0, 8); ctx.lineTo(-6, -2); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(6, -2); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke();
+      break;
+    case 'coil':
+      ctx.fillStyle = '#2d3a44'; rr(ctx, -8, -6, 16, 12, 3); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = it.c; ctx.lineWidth = 2;
+      for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.ellipse(k * 4.5, 0, 2.2, 5, 0, 0, 7); ctx.stroke(); }
       break;
     case 'core':
       ctx.shadowColor = '#f2c14e'; ctx.shadowBlur = 8;
@@ -785,6 +810,85 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#d9a441'); }
       break;
     }
+    case 'laser': {
+      casing(ctx, '#3a3550', '#1a1726');
+      rivets(ctx);
+      ctx.fillStyle = '#1a1726'; ctx.beginPath(); ctx.arc(20, 20, 9, 0, 7); ctx.fill();
+      const on = icon || b.st === 'work';
+      if (on) {
+        const pulse = icon ? 0.7 : 0.6 + 0.4 * Math.sin(G.time * 14);
+        ctx.fillStyle = `rgba(200,140,255,${pulse})`; ctx.beginPath(); ctx.arc(20, 20, 6, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(20, 20, 2.5, 0, 7); ctx.fill();
+      }
+      ctx.strokeStyle = '#8f6cf0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(20, 20, 11, 0, 7); ctx.stroke();
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#c9a8ff'); }
+      break;
+    }
+    case 'resonator': {
+      casing(ctx, '#3b3450', '#1b1726');
+      ctx.fillStyle = '#26203a'; rr(ctx, 9, 9, 22, 22, 11); ctx.fill();
+      const bob = icon ? 0 : Math.sin(G.time * 3) * 1.5;
+      ctx.save(); ctx.translate(20, 20 + bob); ctx.rotate(icon ? 0 : G.time * (b.st === 'work' ? 2 : 0.3));
+      drawItem(ctx, 'ether_crystal', 0, 0, 0.9);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(201,168,255,0.6)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(20, 20, 12 + (icon ? 0 : Math.sin(G.time * 5) * 1.2), 0, 7); ctx.stroke();
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#c9a8ff'); }
+      break;
+    }
+    case 'charger': {
+      casing(ctx, '#2f4448', '#152224');
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = '#16262a'; rr(ctx, 8 + k * 8.5, 9, 6.5, 20, 2); ctx.fill();
+        const f = icon ? 0.8 : (b.st === 'work' ? ((G.time * 0.8 + k * 0.3) % 1) : 0.15);
+        ctx.fillStyle = '#5fe0d0'; ctx.fillRect(9 + k * 8.5, 28 - 18 * f, 4.5, 18 * f);
+      }
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#5fe0d0'); }
+      break;
+    }
+    case 'fusion': {
+      casing(ctx, '#2b3040', '#13161f');
+      const on = icon || b.burn > 0;
+      ctx.strokeStyle = '#59627a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(20, 20, 11, 0, 7); ctx.stroke();
+      if (on) {
+        ctx.save();
+        ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#9ff0ff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(20, 20, 11, (icon ? 0 : G.time * 4), (icon ? 0 : G.time * 4) + 4.5); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#e8fbff'; ctx.beginPath(); ctx.arc(20, 20, 3.5 + (icon ? 0 : Math.sin(G.time * 9) * 0.6), 0, 7); ctx.fill();
+      }
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
+    case 'qasm': {
+      casing(ctx, '#33304a', '#16142a');
+      ctx.fillStyle = '#1d1a33'; ctx.fillRect(8, 8, 24, 22);
+      const r = recipeById('asm', b.rec);
+      ctx.globalAlpha = icon ? 1 : 0.85 + 0.15 * Math.sin(G.time * 6);
+      drawItem(ctx, Object.keys(r.out)[0], 20, 19, 1);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(143,108,240,0.8)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 3; k++) { const yy = 10 + ((G.time * 12 + k * 7) % 18); ctx.beginPath(); ctx.moveTo(9, yy); ctx.lineTo(31, yy); ctx.stroke(); }
+      outArrow(ctx, b.dir);
+      if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#8f6cf0'); }
+      break;
+    }
+    case 'telepad': {
+      const recv = !icon && b.mode === 'recv';
+      ctx.fillStyle = '#20243a'; rr(ctx, 3, 3, 34, 34, 8); ctx.fill();
+      ctx.strokeStyle = recv ? '#e9b949' : '#6fd6ff'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(20, 20, 13, 0, 7); ctx.stroke();
+      const ph = icon ? 0.5 : (G.time * 1.5) % 1;
+      ctx.strokeStyle = recv ? `rgba(233,185,73,${1 - ph})` : `rgba(111,214,255,${1 - ph})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(20, 20, 4 + ph * 9, 0, 7); ctx.stroke();
+      if (icon || recv) outArrow(ctx, b.dir);
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
     case 'launchpad': {
       ctx.fillStyle = '#3a3e42'; rr(ctx, 1, 1, 38, 38, 4); ctx.fill();
       ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.strokeRect(4, 4, 32, 32); ctx.setLineDash([]);
@@ -884,13 +988,14 @@ function lvPips(ctx, b) {
 
 // 밤 조명 · 날씨 효과 (화면 좌표)
 let lightCanvas = null;
-const LIGHT = { refinery: 1.8, launchpad: 2.5, droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
+const LIGHT = { fusion: 4, laser: 1.5, resonator: 1.8, charger: 1.4, qasm: 1.5, telepad: 2, refinery: 1.8, launchpad: 2.5, droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
 function lightOf(b) {
   const r = LIGHT[b.t];
   if (!r) return 0;
   if (b.t === 'hub' || b.t === 'station' || b.t === 'droneport' || b.t === 'launchpad') return r;
   if (b.t === 'lamp') return b.st === 'work' ? r : 0;
-  if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen') return b.burn > 0 ? r : 0;
+  if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen' || b.t === 'fusion') return b.burn > 0 ? r : 0;
+  if (b.t === 'telepad') return r;
   return b.st === 'work' ? r : 0;
 }
 function drawAtmosphere(ctx, view, cam, vis) {
@@ -916,6 +1021,17 @@ function drawAtmosphere(ctx, view, cam, vis) {
       const cx = (b.x * TS + sz / 2) * z + ox, cy = (b.y * TS + sz / 2) * z + oy, rad = r * TS * z;
       const g = l.createRadialGradient(cx, cy, 0, cx, cy, rad);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      l.fillStyle = g; l.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    }
+    // 에테르 결정 광맥은 밤에 은은하게 빛난다
+    const tx0 = Math.max(0, Math.floor(-ox / z / TS)), ty0 = Math.max(0, Math.floor(-oy / z / TS));
+    const tx1 = Math.min(G.W, Math.ceil((w - ox) / z / TS)), ty1 = Math.min(G.H, Math.ceil((h - oy) / z / TS));
+    l.fillStyle = 'rgba(0,0,0,0.55)';
+    for (let y = ty0; y < ty1; y++) for (let x = tx0; x < tx1; x++) {
+      if (G.ore[idx(x, y)] !== CRYSTAL) continue;
+      const cx = (x * TS + 20) * z + ox, cy = (y * TS + 20) * z + oy, rad = 0.9 * TS * z;
+      const g = l.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       l.fillStyle = g; l.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
     }
     ctx.drawImage(lightCanvas, 0, 0, w, h);

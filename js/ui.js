@@ -527,7 +527,8 @@ const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(
 const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump', 'chaindrive', 'pole', 'oilpipe',
   'lamp', 'tree', 'flowerbed', 'flag']);
 const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
-  'pump', 'mixer', 'station', 'lamp', 'droneport', 'pumpjack', 'refinery', 'launchpad', 'accu']);
+  'pump', 'mixer', 'station', 'lamp', 'droneport', 'pumpjack', 'refinery', 'launchpad', 'accu',
+  'laser', 'resonator', 'charger', 'fusion', 'qasm', 'telepad']);
 
 function renderInspect() {
   const b = UI.sel;
@@ -546,13 +547,15 @@ function renderInspect() {
     if (HAS_STATUS.has(b.t)) {
       let txt = ST_TEXT[b.st] || '';
       if (b.t === 'accu') txt = b.st === 'work' ? '충전 중' : b.st === 'full' ? '방전 중' : '대기';
+      else if (b.t === 'fusion') txt = b.burn > 0 ? '핵융합 중' : (b.fuel ? '대기' : '에너지 셀 필요');
+      else if (b.t === 'telepad') txt = b.st === 'nopower' ? (b.mode === 'send' && !telepadTarget(b) ? '받기 패드 없음' : '전기 부족') : (b.st === 'work' ? (b.mode === 'send' ? '보내는 중' : '내보내는 중') : '대기 중');
       else if (b.t === 'shifter') txt = b.st === 'work' ? '도는 중' : b.st === 'nopower' ? '멈춤' : '양쪽을 이어 주세요';
       else if (b.t === 'droneport') txt = b.st === 'work' ? '드론 비행 중' : b.st === 'nopower' ? (b.mode === 'send' && !droneTarget(b) ? '보낼 받기 기지가 없음' : '전기 없음 · 충전 못 함') : (b.mode === 'recv' ? (b.out.length ? '내보내는 중' : '비어 있음') : '대기 중');
       else if (b.st === 'nopower') txt = { station: '레일로 이어진 역이 없음', pump: '물에 닿지 않음', lamp: '전기 없음', mixer: '회전력이나 물 부족' }[b.t] || txt;
       if (b.t === 'station' && b.st === 'idle') txt = b.mode === 'load' ? '물건을 모으는 중' : '비어 있음';
       h += `<div class="status st-${b.st}"><i></i>${txt}</div>`;
     }
-    if (b.t === 'drill' || b.t === 'edrill') {
+    if (b.t === 'drill' || b.t === 'edrill' || b.t === 'laser') {
       const o = G.ore[idx(b.x, b.y)];
       h += `<p class="kv">광맥 <b>${ORE_NAME[o]}</b> → ${esc(itemName(ORE_ITEM[o]))} · 분당 ${Math.round(BUILD[b.t].rate * 60)}개</p>`;
     }
@@ -627,6 +630,20 @@ function renderInspect() {
         (wires.length ? `<div class="targets">${wires.map(o => `<button class="act" data-act="unwire" data-id="${o.x},${o.y}">${Math.round(Math.hypot(o.x - b.x, o.y - b.y))}칸 전선 끊기</button>`).join('')}</div>` : '');
     }
     if (b.cb) h += `<p class="kv">아래로 전선이 지나가요. 이 건물을 철거해도 전선은 남아요.</p>`;
+    if (b.t === 'fusion') h += `<p class="kv">지금 출력 <b>${b.burn > 0 ? Math.round(BUILD.fusion.gen * lvMul(b)) : 0}kW</b> · 에너지 셀은 컨베이어나 손으로 넣어 주세요</p>`;
+    if (b.t === 'telepad') {
+      h += `<h3>패드 종류</h3><div class="row tight">
+        <button class="act ${b.mode === 'send' ? 'on' : ''}" data-act="tpmode" data-id="send">보내기</button>
+        <button class="act ${b.mode === 'recv' ? 'on' : ''}" data-act="tpmode" data-id="recv">받기</button></div>`;
+      if (b.mode === 'send') {
+        const pads = G.list.filter(o => o.t === 'telepad' && o.mode === 'recv' && o !== b).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
+        const cur = telepadTarget(b);
+        h += `<h3>보낼 곳</h3>` + (pads.length
+          ? `<div class="targets">${pads.slice(0, 8).map(p => `<button class="act ${cur === p ? 'on' : ''}" data-act="tptgt" data-id="${p.x},${p.y}">${Math.round(Math.hypot(p.x - b.x, p.y - b.y))}칸 떨어진 패드</button>`).join('')}</div>`
+          : `<p class="kv"><em>받기 패드가 없어요. 다른 패드를 받기로 바꿔 주세요.</em></p>`);
+      }
+      h += `<h3>대기 중 (${b.out.length})</h3><div class="chips">${chips(countList(b.out))}</div>`;
+    }
     if (b.t === 'droneport') {
       h += `<h3>기지 종류</h3><div class="row tight">
         <button class="act ${b.mode === 'send' ? 'on' : ''}" data-act="dmode" data-id="send">보내기</button>
@@ -675,10 +692,10 @@ function renderInspect() {
     }
     if (def.recipes || def.fuel) {
       h += `<h3>내부</h3><div class="chips">${chips(b.inv)}</div>`;
-      if (def.fuel) h += `<p class="kv">석탄 <b>${b.fuel}</b>개 · 남은 연소 ${b.burn.toFixed(1)}초</p>`;
+      if (def.fuel) h += `<p class="kv">${esc(itemName(def.fuelItem || 'coal'))} <b>${b.fuel}</b>개 · 남은 연소 ${b.burn.toFixed(1)}초</p>`;
     }
     if (def.store) h += `<h3>보관 중 (${b.out.length}/${def.store})</h3><div class="chips">${chips(countList(b.out))}</div>`;
-    else if (b.out.length && b.t !== 'droneport') h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
+    else if (b.out.length && b.t !== 'droneport' && b.t !== 'telepad') h += `<div class="chips">출력 대기 ${chips(countList(b.out))}</div>`;
     if (b.t === 'belt' || b.t === 'fastbelt' || b.t === 'splitter' || b.t === 'filter') {
       h += `<p class="kv">운반 중: ${b.item ? esc(itemName(b.item)) : '없음'}</p>`;
     }
@@ -735,7 +752,7 @@ function travelTo(id) {
 }
 
 // ── 알림 센터 ────────────────────────────────────────────
-const NOPOWER_TEXT = { station: '레일 연결 없음', pump: '물에 닿지 않음', droneport: '충전 못 함 또는 받을 곳 없음', pumpjack: '회전력 부족',
+const NOPOWER_TEXT = { laser: '전기 부족', resonator: '전기 부족', charger: '전기 부족', qasm: '전기 부족', telepad: '전기 부족 또는 받기 패드 없음', station: '레일 연결 없음', pump: '물에 닿지 않음', droneport: '충전 못 함 또는 받을 곳 없음', pumpjack: '회전력 부족',
   refinery: '전기나 원유 부족', mixer: '회전력이나 물 부족', edrill: '전기 부족', efurnace: '전기 부족', assembler: '전기 부족', alloy: '전기 부족' };
 let alertGroups = [];
 const alertPos = {};
@@ -883,6 +900,8 @@ function setupInspect() {
       case 'ratio': b.rt = +a.dataset.id; G.dirty = true; renderInspect(); break;
       case 'chain': b.lk = a.dataset.id || null; G.dirty = true; renderInspect(); break;
       case 'ro': b.ro = a.dataset.id; G.dirty = true; renderInspect(); break;
+      case 'tpmode': if (b.mode !== a.dataset.id) { b.mode = a.dataset.id; b.tgt = null; } renderInspect(); break;
+      case 'tptgt': b.tgt = a.dataset.id; renderInspect(); break;
       case 'dmode': setDroneMode(b, a.dataset.id); renderInspect(); break;
       case 'dtgt': b.tgt = a.dataset.id; renderInspect(); break;
       case 'mode': if (b.mode !== a.dataset.id) { resetCart(b); b.mode = a.dataset.id; b.cart = null; G.dirty = true; } renderInspect(); break;
@@ -956,6 +975,7 @@ function helpSheet() {
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
     <li><b>컨베이어 합치기와 교차.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌고 멈추면 합쳐지고, 그대로 가로질러 지나가면 겹친 칸이 <i>교차 컨베이어</i>가 되어 두 줄이 섞이지 않고 지나가요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
+    <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
     <li><b>회전 속도와 축전기.</b> <i>변속기</i>로 축의 속도를 ×½·×2·×4로 바꿀 수 있어요. 빨라진 쪽의 드릴·분쇄기·발전기는 그만큼 빨리 돌지만 회전력도 그만큼 더 써요. <i>축전기</i>는 남는 전기를 모아 두었다가 밤이나 가뭄에 꺼내 써요.</li>
     <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
     <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>

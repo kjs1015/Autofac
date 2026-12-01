@@ -68,7 +68,7 @@ function weatherHint(k) {
 
 // ── 아이템 가치 (등급·의뢰 계산용) ───────────────────────
 const ITEM_VALUE = (() => {
-  const v = { iron_ore: 1, copper_ore: 1, coal: 1, stone: 1 };
+  const v = { iron_ore: 1, copper_ore: 1, coal: 1, stone: 1, ether_ore: 3 };
   const all = [].concat(...Object.values(RECIPES));
   for (let pass = 0; pass < 12; pass++) {
     for (const r of all) {
@@ -118,8 +118,8 @@ const ITEM_TIER = {
   circuit: 3, glass: 3,
   steel: 4, steel_beam: 4, concrete: 4,
   motor: 5,
-  adv_circuit: 7, battery: 7,
-  servo: 8, robot_arm: 9, core: 10,
+  adv_circuit: 7, battery: 7, plastic: 6, ether_crystal: 7,
+  servo: 8, energy_cell: 8, robot_arm: 9, quantum_chip: 9, graviton_coil: 10, core: 10,
 };
 const DAY_MS = 86400000;
 const SLOT_COOLDOWN = 4 * 3600000;
@@ -214,6 +214,9 @@ const ACHIEVEMENTS = [
   { id: 'launch_1', n: '발사!', d: '로켓을 처음 쏘아 올렸어요', r: 300, f: () => st('launches') >= 1 },
   { id: 'launch_5', n: '우주 항로', d: '로켓 5번 발사', r: 500, f: () => st('launches') >= 5 },
   { id: 'red_planet', n: '붉은 땅', d: '붉은 행성에 도착했어요', r: 200, f: () => worldId() === 'red' },
+  { id: 'crystal_1', n: '빛나는 돌', d: '에테르 결정을 처음 정제했어요', r: 60, f: () => (G.delivered.ether_crystal || 0) >= 1 },
+  { id: 'fusion_on', n: '작은 태양', d: '핵융합로를 처음 켰어요', r: 150, f: () => G.list.some(b => b.t === 'fusion' && b.burn > 0) },
+  { id: 'teleport_1', n: '순간이동', d: '물건을 순간이동으로 처음 보냈어요', r: 80, f: () => st('teleports') >= 1 },
   { id: 'night_goal', n: '야근', d: '밤에 목표를 달성했어요', r: 30, hidden: true, f: () => st('nightGoal') >= 1 },
   { id: 'rain_wheels', n: '장마 대비', d: '비 오는 날 물레바퀴 10대를 돌렸어요', r: 40, hidden: true,
     f: () => weather().k === 'rain' && G.list.filter(b => b.t === 'waterwheel' && b.water).length >= 10 },
@@ -325,6 +328,7 @@ function initFeatures() {
   loadFloor();
   indexRuins();
   ensureOil();
+  ensureCrystal();
   weather();
   contractTick();
 }
