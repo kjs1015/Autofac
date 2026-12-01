@@ -218,6 +218,15 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .short { color: var(--bad); }
 .meter.water b { background: #4fa3d1; }
 
+/* 구역 철거 확인 · 되돌리기 */
+#confirmBar {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--tb-h, 190px) + 14px);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  width: max-content; max-width: calc(100% - 32px); padding: 10px 12px 10px 16px; border-radius: 14px;
+  background: var(--panel); border: 1px solid #6b302a; box-shadow: 0 10px 28px rgba(0,0,0,0.45); font-weight: 600;
+}
+.tool.dim { opacity: 0.45; }
+
 /* 미니맵 */
 #miniWrap {
   position: absolute; left: var(--gut-l); bottom: calc(var(--tb-h, 190px) + 12px);

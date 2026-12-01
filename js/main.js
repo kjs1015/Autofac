@@ -81,6 +81,7 @@
     document.getElementById('btnReq').addEventListener('click', contractSheet);
     document.getElementById('btnAlert').addEventListener('click', alertSheet);
     setupMini();
+    setupConfirm();
     document.getElementById('wxChip').addEventListener('click', wxSheet);
     document.getElementById('gradeChip').addEventListener('click', achSheet);
     document.getElementById('sheet').addEventListener('click', onSheetClick);

@@ -233,6 +233,7 @@ function build(t, x, y, dir) {
   for (const k in c) G.stock[k] -= c[k];
   if (BUILD[t].floor) {
     const old = G.floor[idx(x, y)];
+    undoNote({ op: 'floor', x, y, old });
     if (old) { const od = Object.values(BUILD).find(d => d.floor === old); if (od) for (const k in od.cost) refund(k, od.cost[k]); }
     G.floor[idx(x, y)] = BUILD[t].floor;
     return null;
@@ -242,6 +243,7 @@ function build(t, x, y, dir) {
   G.list.push(b);
   G.dirty = true;
   stat('built');
+  undoNote({ op: 'build', x, y });
   return null;
 }
 
@@ -249,6 +251,7 @@ function removeFloor(x, y) {
   if (!inMap(x, y)) return false;
   const v = G.floor[idx(x, y)];
   if (!v) return false;
+  undoNote({ op: 'unfloor', x, y, v });
   const d = Object.values(BUILD).find(b => b.floor === v);
   if (d) for (const k in d.cost) refund(k, d.cost[k]);
   G.floor[idx(x, y)] = 0;
@@ -260,6 +263,7 @@ function refund(item, n) { if (n > 0) G.stock[item] = (G.stock[item] || 0) + n; 
 function demolish(x, y) {
   const b = at(x, y);
   if (!b || b.t === 'hub') return null;
+  undoNote({ op: 'demolish', row: encodeBuilding(b) });
   const c = BUILD[b.t].cost;
   for (const k in c) refund(k, c[k]);
   for (const k in b.inv) refund(k, b.inv[k]);

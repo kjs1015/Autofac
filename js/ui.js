@@ -118,11 +118,13 @@ function setupInput(cv) {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       const t = screenToTile(cv, mx, my);
       gesture = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), z0: cam.z, wx: t.wx, wy: t.wy };
+      UI.rect = null;
       return;
     }
     if (ptrs.size > 2) return;
     const t = screenToTile(cv, e.clientX, e.clientY);
     const sb = at(t.x, t.y);
+    beginUndo();
     gesture = { kind: 'tap', sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, tx: t.x, ty: t.y, lx: t.x, ly: t.y,
                 mouseBtn: e.pointerType === 'mouse' ? e.button : 0,
                 placed: new Set(), edit: !!(sb && sb.t === UI.tool) };
@@ -151,9 +153,15 @@ function setupInput(cv) {
 
     const moved = Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy);
     if (gesture.kind === 'tap' && moved > 10) {
-      const painting = (isLine(UI.tool) || UI.tool === 'del') && gesture.mouseBtn !== 2 && gesture.mouseBtn !== 1;
-      gesture.kind = painting ? 'stroke' : 'pan';
-      if (painting && UI.tool === 'del') removeAt(gesture.tx, gesture.ty, true);
+      const btnOk = gesture.mouseBtn !== 2 && gesture.mouseBtn !== 1;
+      if (!btnOk || UI.tool === 'hand') gesture.kind = 'pan';
+      else if (UI.tool === 'del') gesture.kind = 'rect';                 // 네모로 구역 철거
+      else if (isLine(UI.tool)) gesture.kind = 'stroke';
+      else if (BUILD[UI.tool]) {                                          // 기계 여러 대 줄지어 놓기
+        gesture.kind = 'row';
+        gesture.axis = Math.abs(e.clientX - gesture.sx) >= Math.abs(e.clientY - gesture.sy) ? 0 : 1;
+        gesture.errs = 0; gesture.err = '';
+      } else gesture.kind = 'pan';
     }
     if (gesture.kind === 'pan') {
       cam.x = gesture.cx - (e.clientX - gesture.sx) / cam.z;
@@ -162,6 +170,23 @@ function setupInput(cv) {
     } else if (gesture.kind === 'stroke') {
       const t = screenToTile(cv, e.clientX, e.clientY);
       if (inMap(t.x, t.y)) strokeTo(t.x, t.y);
+    } else if (gesture.kind === 'rect') {
+      const t = screenToTile(cv, e.clientX, e.clientY);
+      UI.rect = { x0: gesture.tx, y0: gesture.ty, x1: Math.max(0, Math.min(G.W - 1, t.x)), y1: Math.max(0, Math.min(G.H - 1, t.y)) };
+    } else if (gesture.kind === 'row') {
+      const t = screenToTile(cv, e.clientX, e.clientY);
+      const g = gesture;
+      const n = g.axis === 0 ? t.x - g.tx : t.y - g.ty, step = Math.sign(n);
+      for (let k = 0; k <= Math.abs(n); k++) {
+        const x = g.tx + (g.axis === 0 ? k * step : 0), y = g.ty + (g.axis === 1 ? k * step : 0);
+        const key = idx(Math.max(0, Math.min(G.W - 1, x)), Math.max(0, Math.min(G.H - 1, y)));
+        if (!inMap(x, y) || g.placed.has(key)) continue;
+        g.placed.add(key);
+        if (at(x, y) && at(x, y).t === UI.tool) continue;
+        const err = build(UI.tool, x, y, UI.dir);
+        if (err) { g.errs++; if (!g.err) g.err = err; } else g.built = (g.built || 0) + 1;
+      }
+      refreshAffordable();
     }
   });
 
@@ -170,9 +195,14 @@ function setupInput(cv) {
     ptrs.delete(e.pointerId);
     UI.busy = ptrs.size > 0;
     if (gesture && gesture.kind === 'tap' && e.type === 'pointerup') onTap(gesture.tx, gesture.ty);
+    if (gesture && gesture.kind === 'rect' && UI.rect) askRectDelete();
+    if (gesture && gesture.kind === 'row') {
+      if (gesture.built) toast(`${BUILD[UI.tool].n} ${gesture.built}대를 놓았어요${gesture.errs ? ` · ${gesture.errs}칸은 못 놓음(${gesture.err})` : ''}`, gesture.errs ? '' : 'good');
+      else if (gesture.err) toast(gesture.err, 'bad');
+    }
     if (gesture && gesture.kind === 'stroke' && UI.tool !== 'del' && gesture.lx === gesture.tx && gesture.ly === gesture.ty) onTap(gesture.tx, gesture.ty);
-    if (gesture && gesture.kind === 'pinch') { gesture = ptrs.size ? { kind: 'none' } : null; return; }
-    if (!ptrs.size) gesture = null;
+    if (gesture && gesture.kind === 'pinch') { gesture = ptrs.size ? { kind: 'none' } : null; endUndo(); updateUndoBtn(); return; }
+    if (!ptrs.size) { gesture = null; endUndo(); updateUndoBtn(); }
   };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', end);
@@ -220,6 +250,46 @@ function setupInput(cv) {
   });
 }
 
+// ── 구역 철거 · 되돌리기 ─────────────────────────────────
+function rectBuildings(r) {
+  const x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), y1 = Math.max(r.y0, r.y1);
+  const list = [], floors = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const b = at(x, y);
+    if (b && b.t !== 'hub') list.push(b);
+    else if (!b && G.floor[idx(x, y)]) floors.push([x, y]);
+  }
+  return { list, floors };
+}
+function askRectDelete() {
+  const { list, floors } = rectBuildings(UI.rect);
+  if (!list.length && !floors.length) { UI.rect = null; return; }
+  $('#confirmText').textContent = list.length ? `건물 ${list.length}개를 철거할까요? 재료는 모두 돌려받아요` : `바닥 ${floors.length}칸을 걷어낼까요?`;
+  $('#confirmBar').hidden = false;
+}
+function setupConfirm() {
+  $('#confirmYes').addEventListener('click', () => {
+    if (!UI.rect) { $('#confirmBar').hidden = true; return; }
+    const { list, floors } = rectBuildings(UI.rect);
+    beginUndo();
+    for (const b of list) { if (UI.sel === b) closeInspect(); demolish(b.x, b.y); }
+    if (!list.length) for (const [x, y] of floors) removeFloor(x, y);
+    endUndo();
+    UI.rect = null; $('#confirmBar').hidden = true;
+    refreshAffordable(); updateUndoBtn();
+    toast(list.length ? `건물 ${list.length}개를 철거했어요 · 되돌리기 가능` : '바닥을 걷어냈어요', 'good');
+  });
+  $('#confirmNo').addEventListener('click', () => { UI.rect = null; $('#confirmBar').hidden = true; });
+  $('#btnUndo').addEventListener('click', () => {
+    const err = undoLast();
+    closeInspect();
+    refreshAffordable(); updateUndoBtn();
+    toast(err || '되돌렸어요', err && !canUndo() && err.startsWith('되돌릴') ? 'bad' : (err ? '' : 'good'));
+  });
+  updateUndoBtn();
+}
+function updateUndoBtn() { const b = $('#btnUndo'); if (b) b.classList.toggle('dim', !canUndo()); }
+
 // ── 툴바 ─────────────────────────────────────────────────
 function setTool(t) {
   UI.tool = t;
@@ -227,10 +297,10 @@ function setTool(t) {
   document.querySelectorAll('.bbtn').forEach(el => el.classList.toggle('on', el.dataset.b === t));
   const hint = $('#hint');
   if (t === 'hand') hint.textContent = '끌어서 이동 · 두 손가락으로 확대 · 건물을 누르면 정보 · 광맥을 누르면 손으로 채굴';
-  else if (t === 'del') hint.textContent = '누르거나 끌어서 철거합니다. 재료는 모두 돌려받아요.';
+  else if (t === 'del') hint.textContent = '누르면 한 칸 철거 · 끌어서 네모를 그리면 구역 철거 · 재료는 모두 돌려받아요';
   else if (BUILD[t]) hint.textContent = BUILD[t].line
-    ? `${BUILD[t].n}: 끌어서 길게 놓기 · 누르면 ${ARROWS[UI.dir]} 방향으로 하나`
-    : `${BUILD[t].n}: 누른 칸에 ${ARROWS[UI.dir]} 방향으로 설치 · 끌면 화면 이동`;
+    ? `${BUILD[t].n}: 끌어서 길게 놓기 · 누르면 ${ARROWS[UI.dir]} 방향으로 하나 · 화면 이동은 두 손가락`
+    : `${BUILD[t].n}: 누르면 ${ARROWS[UI.dir]} 방향으로 설치 · 끌면 줄지어 여러 대 · 화면 이동은 두 손가락`;
 }
 
 function rotate() {
@@ -706,7 +776,7 @@ function setupInspect() {
     switch (a.dataset.act) {
       case 'close': closeInspect(); break;
       case 'rot': b.dir = (b.dir + 1) & 3; G.dirty = true; renderInspect(); break;
-      case 'del': demolish(b.x, b.y); closeInspect(); refreshAffordable(); break;
+      case 'del': beginUndo(); demolish(b.x, b.y); endUndo(); updateUndoBtn(); closeInspect(); refreshAffordable(); break;
       case 'rec': {
         const id = a.dataset.id;
         if (id !== b.rec) {
@@ -791,6 +861,8 @@ function helpSheet() {
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
     <li><b>컨베이어 합치기와 교차.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌고 멈추면 합쳐지고, 그대로 가로질러 지나가면 겹친 칸이 <i>교차 컨베이어</i>가 되어 두 줄이 섞이지 않고 지나가요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
+    <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
+    <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>
     <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 같은 기계(용광로, 드릴, 분쇄기, 압착기 등)를 같은 방향으로 나란히 붙이면 물건이 옆 기계를 통과해 줄 끝 너머로 나가요.</li>
     <li><b>선별기와 창고 상자.</b> 섞인 컨베이어는 <i>선별기</i>로 나누고, 생산이 들쭉날쭉한 곳에는 <i>창고 상자</i>를 끼워 두세요.</li>
     <li><b>날씨와 밤.</b> 하루는 12분이에요. 비가 오면 물레바퀴, 강풍이 불면 풍차가 강해지고 가뭄에는 물레바퀴가 약해져요. 위쪽 날씨 버튼에서 다음 날씨를 미리 볼 수 있어요.</li>

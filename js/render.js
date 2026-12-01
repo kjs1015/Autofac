@@ -971,6 +971,15 @@ function render(ctx, cam, view, ui) {
 
   drawDrones(ctx, vis);
 
+  // 구역 철거 네모
+  if (ui.rect) {
+    const r = ui.rect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1);
+    const w = Math.abs(r.x1 - r.x0) + 1, h = Math.abs(r.y1 - r.y0) + 1;
+    ctx.fillStyle = 'rgba(224,87,75,0.18)'; ctx.fillRect(x0 * TS, y0 * TS, w * TS, h * TS);
+    ctx.strokeStyle = '#e0574b'; ctx.lineWidth = 2.5 / Math.max(0.6, z);
+    ctx.setLineDash([8, 5]); ctx.strokeRect(x0 * TS, y0 * TS, w * TS, h * TS); ctx.setLineDash([]);
+  }
+
   // 선택 표시
   if (ui.sel) {
     const s = ui.sel, sz = (s.w || 1) * TS;
