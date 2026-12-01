@@ -58,6 +58,11 @@ function encodeBuilding(b) {
   if (b.cur) s.cur = { in: b.cur.in, out: b.cur.out, t: b.cur.t, p: r3(b.p) };
   if ((b.t === 'drill' || b.t === 'edrill') && b.p) s.p = r3(b.p);
   if (b.lv > 1) s.lv = b.lv;
+  if (b.t === 'crossbelt' && (b.xh || b.xv)) {
+    s.xl = {};
+    if (b.xh) s.xl.h = { it: b.xh.it, d: b.xh.d, p: r3(b.xh.p) };
+    if (b.xv) s.xl.v = { it: b.xv.it, d: b.xv.d, p: r3(b.xv.p) };
+  }
   if (b.t === 'droneport') {
     s.mode = b.mode;
     if (b.tgt) s.tgt = b.tgt;
@@ -151,6 +156,12 @@ function loadBuildingRows(rows) {
         b.p = Math.min(1, +st.cur.p || 0);
       } else if (!b.item && st.p) b.p = Math.min(1, +st.p || 0);
       if (st.lv) b.lv = Math.max(1, Math.min(3, st.lv | 0));
+      if (isObj(st.xl)) {
+        const lane = o => isObj(o) && typeof o.it === 'string' ? { it: o.it, d: (o.d | 0) & 3, p: Math.min(1, +o.p || 0) } : null;
+        b.xh = lane(st.xl.h); b.xv = lane(st.xl.v);
+        if (b.xh && (b.xh.d & 1)) b.xh = null;
+        if (b.xv && !(b.xv.d & 1)) b.xv = null;
+      }
       if (b.t === 'station' && (st.mode === 'load' || st.mode === 'unload')) b.mode = st.mode;
       if (b.t === 'droneport' && ['send', 'recv', 'fuel'].includes(st.mode)) b.mode = st.mode;
       if (typeof st.tgt === 'string') b.tgt = st.tgt;

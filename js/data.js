@@ -117,6 +117,8 @@ const BUILD = {
                 d: '물건을 화살표 방향으로 옮깁니다. 끌어서 길게 놓을 수 있어요. 초당 2개.' },
   fastbelt:   { n: '고속 컨베이어', cat: 'logi', cost: { iron_plate: 1, gear: 1 }, line: true, speed: 4,
                 d: '초당 4개를 옮깁니다.' },
+  crossbelt:  { n: '교차 컨베이어', cat: 'logi', cost: { iron_ingot: 2 }, speed: 2,
+                d: '가로 줄과 세로 줄이 섞이지 않고 서로 지나가게 합니다. 컨베이어를 끌어서 기존 줄을 가로질러 지나가면 저절로 만들어져요.' },
   splitter:   { n: '분배기', cat: 'logi', cost: { iron_ingot: 4 },
                 d: '들어온 물건을 나머지 세 방향으로 번갈아 내보냅니다.' },
   filter:     { n: '선별기', cat: 'logi', cost: { iron_plate: 4, circuit: 2 }, dirful: true, pick: true,
@@ -187,7 +189,7 @@ const BUILD = {
   hub:        { n: '본부', cat: null, cost: {},
                 d: '들어온 물건은 모두 창고에 쌓이고 목표 납품으로 집계됩니다.' },
 };
-const START_UNLOCK = ['belt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace',
+const START_UNLOCK = ['belt', 'crossbelt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace',
   'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',

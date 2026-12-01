@@ -210,7 +210,7 @@ function canPlace(t, x, y) {
 }
 
 // 그 자리 건물을 철거하지 않고 바로 바꿀 수 있는 조합 (새 건물 → 바꿀 수 있는 기존 건물)
-const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt'], belt: ['fastbelt'] };
+const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt'], belt: ['fastbelt'], crossbelt: ['belt', 'fastbelt'] };
 function canReplace(t, old) { return !!(old && REPLACE[t] && REPLACE[t].includes(old.t)); }
 
 function build(t, x, y, dir) {
@@ -224,7 +224,8 @@ function build(t, x, y, dir) {
     demolish(x, y);
     const e2 = build(t, x, y, dir);
     const nb = at(x, y);
-    if (!e2 && keep && nb) Object.assign(nb, keep);
+    if (!e2 && keep && nb && t === 'crossbelt') nb[(keep.from & 1) ? 'xv' : 'xh'] = { it: keep.item, d: old.dir, p: keep.p };
+    else if (!e2 && keep && nb) Object.assign(nb, keep);
     else if (keep) refund(keep.item, 1);
     return e2;
   }
@@ -264,6 +265,8 @@ function demolish(x, y) {
   for (const k in b.inv) refund(k, b.inv[k]);
   b.out.forEach(it => refund(it, 1));
   if (b.item) refund(b.item, 1);
+  if (b.xh) refund(b.xh.it, 1);
+  if (b.xv) refund(b.xv.it, 1);
   if (b.fuel) refund('coal', b.fuel);
   if (b.cur) for (const k in b.cur.in) refund(k, b.cur.in[k]);
   if (b.cart && b.cart.items) b.cart.items.forEach(it => refund(it, 1));
@@ -433,6 +436,12 @@ function insert(t, item, fromDir) {
     case 'belt': case 'fastbelt':
       if (t.item || t.dir === opp(fromDir)) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
+    case 'crossbelt': {
+      const k = (fromDir & 1) ? 'xv' : 'xh';
+      if (t[k]) return false;
+      t[k] = { it: item, d: fromDir, p: 0 };
+      return true;
+    }
     case 'splitter': case 'filter':
       if (t.item) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
@@ -623,6 +632,18 @@ function tick(dt) {
         }
         break;
       case 'splitter': case 'filter': routeTick(b, dt); break;
+      case 'crossbelt':
+        for (const k of ['xh', 'xv']) {
+          const l = b[k];
+          if (!l) continue;
+          l.p += dt * BUILD.crossbelt.speed;
+          if (l.p >= 1) {
+            l.p = 1;
+            const nb = at(b.x + DIRS[l.d][0], b.y + DIRS[l.d][1]);
+            if (nb && nb !== b && insert(nb, l.it, l.d)) b[k] = null;
+          }
+        }
+        break;
       case 'chest':
         if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
         break;

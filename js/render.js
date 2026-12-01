@@ -238,6 +238,21 @@ function drawBuilding(ctx, b, icon) {
   const working = icon || b.st === 'work';
 
   switch (b.t) {
+    case 'crossbelt': {
+      const off = (t * BUILD.crossbelt.speed) % 1;
+      for (const rot of [0, 1]) {
+        ctx.save(); ctx.translate(20, 20); ctx.rotate(rot * Math.PI / 2);
+        ctx.fillStyle = rot ? '#30373c' : PAL.belt; ctx.fillRect(-20, -12, 40, 24);
+        ctx.fillStyle = rot ? '#7a858c' : PAL.beltEdge; ctx.fillRect(-20, -13, 40, 2.5); ctx.fillRect(-20, 10.5, 40, 2.5);
+        if (rot) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-20, -15, 40, 2); ctx.fillRect(-20, 13, 40, 2); }
+        ctx.strokeStyle = PAL.beltMark; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) { const x = -20 + ((k + off) % 4) * 10; ctx.moveTo(x, -7); ctx.lineTo(x, 7); }
+        ctx.stroke();
+        ctx.restore();
+      }
+      break;
+    }
     case 'belt': case 'fastbelt': {
       const fast = b.t === 'fastbelt';
       ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
@@ -882,7 +897,7 @@ function itemPos(b) {
 }
 
 const ROUTERS = new Set(['splitter', 'filter']);
-const GROUND_TYPES = new Set(['belt', 'fastbelt', 'shaft', 'cable', 'pipe', 'rail']);
+const GROUND_TYPES = new Set(['belt', 'fastbelt', 'crossbelt', 'shaft', 'cable', 'pipe', 'rail']);
 
 function render(ctx, cam, view, ui) {
   const { w, h, dpr } = view;
@@ -928,6 +943,8 @@ function render(ctx, cam, view, ui) {
       const ground = GROUND_TYPES.has(b.t);
       if (pass === 0 && ground) {
         ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); ctx.restore();
+      } else if (pass === 1 && b.t === 'crossbelt') {
+        for (const l of [b.xh, b.xv]) if (l) drawItem(ctx, l.it, b.x * TS + 20 + DIRS[l.d][0] * (l.p - 0.5) * 40, b.y * TS + 20 + DIRS[l.d][1] * (l.p - 0.5) * 40, 0.9);
       } else if (pass === 1 && (b.t === 'belt' || b.t === 'fastbelt') && b.item) {
         const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1);
       } else if (pass === 2 && !ground) {
