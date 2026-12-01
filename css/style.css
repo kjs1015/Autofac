@@ -67,6 +67,10 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .bar { height: 6px; border-radius: 3px; background: #0d1113; overflow: hidden; }
 .bar b { display: block; height: 100%; background: linear-gradient(90deg, var(--brass-dim), var(--brass)); }
 
+.goal .gh { margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--brass); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font-size: 13px; color: var(--text); }
+.steps li.ok { color: var(--muted); text-decoration: line-through; }
+
 /* 상단 상태 칩 */
 .chip-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; white-space: nowrap; font-weight: 500; }
 .chip-btn b { font-weight: 700; }

@@ -10,7 +10,7 @@ const PAL = {
 };
 const ST_COLOR = { work: '#7cc17f', idle: '#7f8a8f', nopower: '#e0574b', nofuel: '#e9963b', full: '#e9b949' };
 
-let terrainCanvas = null;
+let terrainCanvas = null, terrainSmall = null;
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -994,6 +994,61 @@ function drawFloor(ctx, v, px, py) {
   }
 }
 
+// ── 멀리서 볼 때 간단히 그리기 (LOD) ───────────────────
+// 축소하면 건물을 색 네모로, 컨베이어·축·전선을 선으로만 그린다. 색별로 모아 한 번에 칠한다.
+const LOD_Z = 0.6;
+const LOD_CAT = { logi: '#7a6a48', kin: '#8c7d5c', prod: '#5d7184', elec: '#4f6f8f', fluid: '#3f7184', rail: '#6a5a4a',
+  drone: '#3f6070', oil: '#5a4a3a', sf: '#6a55a0', space: '#7a7f86', deco: '#4f7a45' };
+const LOD_LINE = { belt: '#5e6a72', fastbelt: '#a07a2c', crossbelt: '#5e6a72', ubelt: '#5e6a72', manifold: '#7d6aa8',
+  shaft: '#9aa8b1', cable: '#cf743c', pipe: '#4f8fb0', oilpipe: '#8a6a30', rail: '#9a8a7a' };
+function lodColor(b) {
+  if (b.t === 'hub') return '#d9a441';
+  const def = BUILD[b.t];
+  return LOD_CAT[def.cat] || '#6a7378';
+}
+function drawLOD(ctx, vis, z) {
+  const fills = new Map();
+  const add = (col, x, y, w, h) => { let a = fills.get(col); if (!a) fills.set(col, a = []); a.push(x, y, w, h); };
+  const items = [];
+  for (const b of G.list) {
+    if (!vis(b)) continue;
+    const px = b.x * TS, py = b.y * TS;
+    const line = LOD_LINE[b.t];
+    if (line) {
+      const thin = b.t === 'shaft' || b.t === 'cable' || b.t === 'pipe' || b.t === 'oilpipe' ? 10 : 26;
+      const horiz = b.t === 'crossbelt' || b.t === 'cable' || b.t === 'pipe' || b.t === 'oilpipe' ? null : (b.dir & 1) === 0;
+      if (horiz === null) { add(line, px + 20 - thin / 2, py, thin, TS); add(line, px, py + 20 - thin / 2, TS, thin); }
+      else if (horiz) add(line, px, py + 20 - thin / 2, TS, thin);
+      else add(line, px + 20 - thin / 2, py, thin, TS);
+      if (b.item && z >= 0.35) items.push(b);
+      continue;
+    }
+    const sz = (b.w || 1) * TS;
+    add(lodColor(b), px + 3, py + 3, sz - 6, sz - 6);
+    if (b._bad >= 5) add('#e0574b', px + 4, py + 4, 12, 12);
+    else if (b.st === 'work') add('#7cc17f', px + 4, py + 4, 9, 9);
+  }
+  for (const [col, a] of fills) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    for (let i = 0; i < a.length; i += 4) ctx.rect(a[i], a[i + 1], a[i + 2], a[i + 3]);
+    ctx.fill();
+  }
+  if (items.length) {
+    const byCol = new Map();
+    for (const b of items) {
+      const c = (ITEMS[b.item] || {}).c || '#ccc';
+      let a = byCol.get(c); if (!a) byCol.set(c, a = []);
+      const [ix, iy] = itemPos(b); a.push(ix, iy);
+    }
+    for (const [c, a] of byCol) {
+      ctx.fillStyle = c; ctx.beginPath();
+      for (let i = 0; i < a.length; i += 2) ctx.rect(a[i] - 6, a[i + 1] - 6, 12, 12);
+      ctx.fill();
+    }
+  }
+}
+
 function drawRuin(ctx, r) {
   ctx.save(); ctx.translate(r.x * TS, r.y * TS);
   if (r.done) {
@@ -1126,14 +1181,22 @@ function render(ctx, cam, view, ui) {
   const x0 = Math.max(0, Math.floor(-ox / z / TS) - 1), y0 = Math.max(0, Math.floor(-oy / z / TS) - 1);
   const x1 = Math.min(G.W, Math.ceil((w - ox) / z / TS) + 1), y1 = Math.min(G.H, Math.ceil((h - oy) / z / TS) + 1);
 
-  if (!terrainCanvas) buildTerrain();
+  if (!terrainCanvas) { buildTerrain(); terrainSmall = null; }
   const sx = x0 * TS, sy = y0 * TS, sw = (x1 - x0) * TS, sh = (y1 - y0) * TS;
-  if (sw > 0 && sh > 0) ctx.drawImage(terrainCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+  if (z < 0.5) {   // 멀리서는 1/4 크기 지형 그림을 늘려 그린다
+    if (!terrainSmall) {
+      terrainSmall = document.createElement('canvas');
+      terrainSmall.width = G.W * 10; terrainSmall.height = G.H * 10;
+      const t2 = terrainSmall.getContext('2d'); t2.imageSmoothingEnabled = true;
+      t2.drawImage(terrainCanvas, 0, 0, terrainSmall.width, terrainSmall.height);
+    }
+    if (sw > 0 && sh > 0) ctx.drawImage(terrainSmall, x0 * 10, y0 * 10, (x1 - x0) * 10, (y1 - y0) * 10, sx, sy, sw, sh);
+  } else if (sw > 0 && sh > 0) ctx.drawImage(terrainCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
 
-  // 물결
+  // 물결 (가까이 볼 때만)
   ctx.strokeStyle = 'rgba(160,210,230,0.18)'; ctx.lineWidth = 2;
   ctx.beginPath();
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+  if (z >= 0.5) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     if (G.terrain[idx(x, y)] !== 1) continue;
     const ph = (G.time * 0.5 + hash(x, y)) % 1;
     const px = x * TS + 6 + hash(y, x) * 20, py = y * TS + ph * TS;
@@ -1152,7 +1215,8 @@ function render(ctx, cam, view, ui) {
   }
   const vis = b => b.x + 3 >= x0 && b.x <= x1 && b.y + 3 >= y0 && b.y <= y1;
   for (const r of ruins()) if (vis(r)) drawRuin(ctx, r);
-  for (const pass of [0, 1, 2]) {
+  if (z < LOD_Z) drawLOD(ctx, vis, z);
+  else for (const pass of [0, 1, 2]) {
     for (const b of G.list) {
       if (!vis(b)) continue;
       const ground = GROUND_TYPES.has(b.t);

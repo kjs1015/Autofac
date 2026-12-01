@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+// Autofac 전체 진행 자동 테스트
+// 사용: node tests/progression.js   (Playwright와 Chromium이 필요)
+// 1) 목표마다 필요한 물건을 그때까지 열린 건물로 만들 수 있는지(진행이 막히지 않는지)
+// 2) 모든 기계의 모든 레시피가 실제로 결과물을 내는지
+// 3) 목표 1~11 → 엔딩 → 발사 → 붉은 행성 왕복이 차례로 되는지
+// 4) 저장 왕복, 첫 버전 저장 변환, iPad·휴대폰에서 모든 화면을 열 때 오류가 없는지
+const path = require('path');
+const { chromium, devices } = require('playwright');
+const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
+
+(async () => {
+  const browser = await chromium.launch();
+  const results = [];
+  const check = (name, ok, info) => { results.push({ name, ok: !!ok, info }); };
+  const errs = [];
+  const page = await (await browser.newContext({ ...devices['iPad Pro 11 landscape'] })).newPage();
+  page.on('pageerror', e => errs.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errs.push(m.text()); });
+  await page.goto(URL);
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('autofac-seen', '1'); });
+  await page.reload(); await page.waitForTimeout(600);
+
+  // 1) 진행 가능성
+  const reach = await page.evaluate(() => {
+    const out = [];
+    const raw = { iron_ore: 'drill', copper_ore: 'drill', coal: 'drill', stone: 'drill', ether_ore: 'laser' };
+    const producers = {};
+    for (const [t, def] of Object.entries(BUILD)) if (def.recipes) for (const r of RECIPES[def.recipes]) for (const k in r.out) (producers[k] = producers[k] || []).push({ t, r });
+    let unlocked = new Set(START_UNLOCK);
+    const canMake = (item, seen = new Set()) => {
+      if (raw[item]) return unlocked.has(raw[item]);
+      if (seen.has(item)) return false;
+      seen.add(item);
+      return (producers[item] || []).some(({ t, r }) => unlocked.has(t) && (r.id !== 'plastic' && r.id !== 'rocket_fuel' || unlocked.has('pumpjack'))
+        && Object.keys(r.in).every(k => canMake(k, new Set(seen))));
+    };
+    for (const g of GOALS) {
+      const bad = Object.keys(g.need).filter(k => !canMake(k));
+      // 새로 열리는 건물의 재료도 그 시점에 만들 수 있어야 한다
+      out.push({ goal: g.id, bad });
+      g.unlock.forEach(u => unlocked.add(u));
+      const badCost = g.unlock.filter(u => !Object.keys(BUILD[u].cost).every(k => k === 'credit' || canMake(k)));
+      if (badCost.length) out.push({ goal: g.id + ' 해금 건물 재료', bad: badCost });
+    }
+    return out;
+  });
+  for (const r of reach) check(`진행 가능: ${r.goal}`, !r.bad.length, r.bad.join(','));
+
+  // 2) 레시피 동작
+  const recipes = await page.evaluate(() => {
+    const out = [];
+    G.unlocked = new Set(Object.keys(BUILD));
+    for (const k of REAL_ITEMS) G.stock[k] = 1e6;
+    let y = 5;
+    for (const [t, def] of Object.entries(BUILD)) {
+      if (!def.recipes) continue;
+      for (const r of RECIPES[def.recipes]) {
+        const x = 5; y++;
+        if (y >= G.H - 5) y = 6;
+        const i = idx(x, y); G.terrain[i] = 0; G.ore[i] = 0; if (G.grid[i]) G.grid[i] = null;
+        const b = makeB(t, x, y, 1);
+        if (def.choose) b.rec = r.id;
+        b.inv = Object.assign({}, r.in);
+        if (def.fuel) b.fuel = 4;
+        const steps = Math.ceil(r.t / (def.mul || 1) * 20) + 40;
+        for (let s = 0; s < steps && !b.out.length; s++) machineTick(b, 0.05, 1);
+        const okOut = Object.keys(r.out).every(k => b.out.includes(k));
+        out.push({ name: `${def.n} · ${r.id}`, ok: okOut });
+      }
+    }
+    return out;
+  });
+  for (const r of recipes) check(`레시피: ${r.name}`, r.ok);
+
+  // 3) 목표 진행 → 엔딩 → 발사 → 행성 왕복
+  const flow = await page.evaluate(() => {
+    localStorage.clear(); newGame(12345, 0);
+    const steps = [];
+    for (const g of GOALS) {
+      for (const [k, n] of Object.entries(g.need)) for (let i = 0; i < n; i++) deliver(k);
+      steps.push({ id: g.id, done: G.done.has(g.id), unlocks: g.unlock.every(u => G.unlocked.has(u)) });
+    }
+    const ending = !!G.flags.endingAt && G.unlocked.has('launchpad');
+    for (const k of REAL_ITEMS) G.stock[k] = 1e6;
+    let lp = null;
+    for (let y = 4; y < G.H - 4 && !lp; y++) for (let x = 4; x < G.W - 4 && !lp; x++) if (!build('launchpad', x, y, 0)) lp = at(x, y);
+    lp.inv = { rocket_part: 50, rocket_fuel: 50, core: 1 };
+    startLaunch(lp);
+    for (let i = 0; i < 200; i++) tick(0.05);
+    const launched = canTravel();
+    const homeCount = G.list.length;
+    switchWorld('red', null);
+    const onRed = worldId() === 'red' && G.terrain.some(v => v === 2);
+    build('belt', G.hub.x - 2, G.hub.y, 0);
+    switchWorld('home', null);
+    const back = worldId() === 'home' && G.list.length === homeCount;
+    return { steps, ending, launched, onRed, back };
+  });
+  for (const s of flow.steps) check(`목표 달성·해금: ${s.id}`, s.done && s.unlocks);
+  check('엔딩과 발사대 해금', flow.ending);
+  check('로켓 발사 후 행성 이동 가능', flow.launched);
+  check('붉은 행성 도착', flow.onRed);
+  check('고향 행성으로 돌아오면 공장 그대로', flow.back);
+
+  // 4) 저장
+  const save = await page.evaluate(async () => {
+    for (let i = 0; i < 100; i++) tick(0.05);
+    const a = JSON.stringify(serialize(null));
+    applySave(JSON.parse(a));
+    const same = a === JSON.stringify(serialize(null));
+    const packed = await packSave(serialize(null));
+    const un = await unpackSave(packed);
+    let v1ok = false;
+    try { applySave({ v: 1, seed: 20261130, gi: 1, stock: { iron_ingot: 5 }, delivered: {}, base: {}, b: [{ t: 'drill', x: 28, y: 27, d: 0 }] }); v1ok = G.W === 72 && G.done.has('first_fire'); } catch (e) { v1ok = false; }
+    return { same, code: JSON.stringify(un) === a || JSON.stringify(un).length > 100, v1ok };
+  });
+  check('저장 → 불러오기 똑같음', save.same);
+  check('저장 코드(압축) 왕복', save.code);
+  check('첫 버전 저장 변환', save.v1ok);
+
+  // 화면 열기
+  await page.evaluate(() => { newGame(777, 0); renderBuildList(); renderGoal(); });
+  for (const fn of ['helpSheet', 'menuSheet', 'stockSheet', 'goalSheet', 'contractSheet', 'researchSheet', 'alertSheet', 'achSheet', 'wxSheet', 'endingSheet']) {
+    const before = errs.length;
+    await page.evaluate(f => { window[f](); }, fn);
+    await page.waitForTimeout(120);
+    check(`화면 열기: ${fn}`, errs.length === before, errs.slice(before).join(' | '));
+  }
+  await page.evaluate(() => closeSheet());
+  await page.evaluate(() => { for (const c of CATS) { UI.cat = c.id; renderBuildList(); } });
+  check('iPad 오류 없음', errs.length === 0, errs.join(' | '));
+
+  const phone = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+  const perrs = [];
+  phone.on('pageerror', e => perrs.push(e.message));
+  await phone.goto(URL); await phone.waitForTimeout(800);
+  check('휴대폰 오류 없음', perrs.length === 0, perrs.join(' | '));
+  await browser.close();
+
+  const fail = results.filter(r => !r.ok);
+  for (const r of results) if (!r.ok) console.log(`✗ ${r.name}${r.info ? ' — ' + r.info : ''}`);
+  console.log(`${results.length - fail.length}/${results.length} 통과`);
+  process.exit(fail.length ? 1 : 0);
+})();

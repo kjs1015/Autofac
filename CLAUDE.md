@@ -4,7 +4,8 @@
 
 ## 업데이트할 때마다
 
-1. 코드를 고친 뒤 Playwright로 iPad 화면(`devices['iPad Pro 11 landscape']`)에서 열어 콘솔 오류가 없는지 본다.
+1. 코드를 고친 뒤 `node tests/progression.js`로 전체 진행 테스트를 돌린다(진행 가능성·모든 레시피·목표→엔딩→발사→행성 왕복·저장·모든 화면).
+   새 기능은 Playwright로 iPad 화면(`devices['iPad Pro 11 landscape']`)에서 따로 확인한다.
 2. `python3 tools/stamp_version.py`로 버전을 찍고(GitHub 사이트 자동 업데이트용), `main` 브랜치에 커밋하고 GitHub에 push한다.
    GitHub Pages(https://kjs1015.github.io/Autofac/)는 1분마다 `version.json`을 확인해 새 버전이면 저장 후 스스로 새로고침한다.
 3. `python3 tools/build_artifact.py <스크래치 경로>/autofac.html`로 한 파일을 만들고,

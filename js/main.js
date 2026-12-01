@@ -175,6 +175,7 @@
         break;
       }
       case 'rcancel': { cancelResearch(m.dataset.id); refreshAffordable(); const sc = document.querySelector('#sheet .card').scrollTop; researchSheet(); document.querySelector('#sheet .card').scrollTop = sc; toast('연구를 취소했어요', ''); break; }
+      case 'toggle-hint': G.settings.noHint = !G.settings.noHint; renderGoal(); goalSheet(); break;
       case 'toggle-night': G.settings.noNight = !G.settings.noNight; wxSheet(); break;
       case 'center': centerOnHub(); closeSheet(); break;
       case 'save': {

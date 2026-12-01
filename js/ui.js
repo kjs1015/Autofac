@@ -550,6 +550,8 @@ function renderGoal() {
     const n = GOALS.indexOf(g) + 1;
     html = `<span class="gk">목표 ${n} / ${GOALS.length}</span><span class="gt">${esc(g.t)}</span>` +
       p.map(e => `<span class="gp"><span class="gl">${esc(itemName(e.k))}</span><span class="bar"><b style="width:${(e.have / e.n * 100).toFixed(1)}%"></b></span><span class="gn">${e.have}/${e.n}</span></span>`).join('');
+    const hint = G.settings.noHint ? '' : nextHint(g);
+    if (hint) html += `<span class="gh">다음: ${esc(hint)}</span>`;
   }
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
@@ -1022,9 +1024,11 @@ function goalSheet() {
     const state = G.done.has(g.id) ? 'done' : g === cur ? 'now' : 'later';
     const unlock = g.unlock.length ? `<p class="un">해금: ${g.unlock.map(u => esc(BUILD[u].n)).join(', ')}</p>` : '';
     const need = Object.entries(g.need).map(([k, n]) => `${esc(itemName(k))} ${n.toLocaleString()}`).join(' · ');
-    return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(g.t)}${g.ending ? ' · 엔딩' : ''}</b><p>${esc(g.d)}</p><p class="need">납품: ${need}</p>${unlock}</div></li>`;
+    const steps = state === 'now' ? `<ul class="steps">${goalSteps(g).map(s => `<li class="${s.ok ? 'ok' : ''}">${s.ok ? '✓' : '·'} ${esc(s.t)}</li>`).join('')}</ul>` : '';
+    return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(g.t)}${g.ending ? ' · 엔딩' : ''}</b><p>${esc(g.d)}</p><p class="need">납품: ${need}</p>${unlock}${steps}</div></li>`;
   }).join('');
-  openSheet(`<h2>목표</h2><p class="desc">플레이 시간 ${fmtTime(G.playTime)}. 하루 한 시간쯤 하면 2~3주 만에 엔딩을 보도록 맞췄어요.</p><ol class="goals">${list}</ol>`, 'goals');
+  openSheet(`<h2>목표</h2><p class="desc">플레이 시간 ${fmtTime(G.playTime)}. 하루 한 시간쯤 하면 2~3주 만에 엔딩을 보도록 맞췄어요.</p>
+    <div class="menu"><button class="act" data-m="toggle-hint">${G.settings.noHint ? '목표 카드에 다음 할 일 보이기' : '목표 카드의 다음 할 일 숨기기'}</button></div><ol class="goals">${list}</ol>`, 'goals');
 }
 
 function helpSheet() {
@@ -1045,7 +1049,7 @@ function helpSheet() {
     <li><b>회전 속도와 축전기.</b> <i>변속기</i>로 축의 속도를 ×½·×2·×4로 바꿀 수 있어요. 빨라진 쪽의 드릴·분쇄기·발전기는 그만큼 빨리 돌지만 회전력도 그만큼 더 써요. <i>축전기</i>는 남는 전기를 모아 두었다가 밤이나 가뭄에 꺼내 써요.</li>
     <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
     <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>
-    <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 같은 기계(용광로, 드릴, 분쇄기, 압착기 등)를 같은 방향으로 나란히 붙이면 물건이 옆 기계를 통과해 줄 끝 너머로 나가요.</li>
+    <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 기계의 출력은 앞을 막는 블럭(그 물건을 안 쓰는 기계·축·전선·장식 등)을 넘어서 처음 만나는 컨베이어나 그 물건을 쓰는 기계로 들어가요. 조립기를 쫙 깔고 줄 끝에 컨베이어 하나만 두면 돼요.</li>
     <li><b>선별기와 창고 상자.</b> 섞인 컨베이어는 <i>선별기</i>로 나누고, 생산이 들쭉날쭉한 곳에는 <i>창고 상자</i>를 끼워 두세요.</li>
     <li><b>날씨와 밤.</b> 하루는 12분이에요. 비가 오면 물레바퀴, 강풍이 불면 풍차가 강해지고 가뭄에는 물레바퀴가 약해져요. 위쪽 날씨 버튼에서 다음 날씨를 미리 볼 수 있어요.</li>
     <li><b>의뢰와 크레딧.</b> <i>의뢰</i> 버튼에서 창고 물건으로 의뢰를 채우면 크레딧을 받아요. 크레딧은 꾸미기와 <i>기계 업그레이드</i>(레벨 3까지, 최대 2배)에 씁니다.</li>

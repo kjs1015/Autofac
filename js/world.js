@@ -711,14 +711,26 @@ function insert(t, item, fromDir) {
 
 // 같은 종류의 기계가 나란히 붙어 있으면 그 기계들을 통과해서 너머로 내보낸다
 const PASS_THROUGH = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'alloy', 'assembler', 'refinery', 'mixer']);
+// 물건을 받아 옮기는 물류 블럭: 앞에 있으면 꽉 찼어도 넘지 않고 기다린다
+const LOGI_T = new Set(['belt', 'fastbelt', 'crossbelt', 'ubelt', 'manifold', 'splitter', 'filter', 'chest', 'hub',
+  'station', 'droneport', 'telepad']);
+// 이 건물이 (지금은 꽉 찼더라도) 이 물건을 받는 건물인지
+function usesItem(t, item) {
+  const def = BUILD[t.t];
+  if (def.fuel && item === (def.fuelItem || 'coal')) return true;
+  if (t.t === 'launchpad') return !!ROCKET[item];
+  return recipeList(t).some(r => r.in[item]);
+}
+// 기계의 출력은 앞쪽 블럭을 넘어서, 그 물건을 받는 첫 블럭에 들어간다 (최대 16칸)
 function pushOut(b, item) {
   let x = b.x, y = b.y;
   for (let k = 0; k < 16; k++) {
     x += DIRS[b.dir][0]; y += DIRS[b.dir][1];
     const t = at(x, y);
     if (!t || t === b) return false;
-    if (t.t === b.t && PASS_THROUGH.has(b.t)) continue;
-    return insert(t, item, b.dir);
+    if (LOGI_T.has(t.t)) return insert(t, item, b.dir);           // 물류 블럭: 넣거나 기다림
+    if (usesItem(t, item)) return insert(t, item, b.dir);         // 재료로 쓰는 기계: 넣거나 기다림
+    // 그 밖의 블럭(다른 레시피 기계·축·전선·장식 등)은 넘어간다
   }
   return false;
 }
