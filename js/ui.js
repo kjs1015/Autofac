@@ -54,6 +54,11 @@ function setupInput(cv) {
       return;
     }
     const b = at(x, y);
+    if (b && canReplace(UI.tool, b) && UI.tool === 'fastbelt') {   // 끌면서 고속 컨베이어로 덮어 깔기
+      const err = build(UI.tool, x, y, d);
+      if (err) toast(err, 'bad'); else refreshAffordable();
+      return;
+    }
     if (b && b.t === UI.tool) {
       if (b.dir !== d && b.t !== 'cable') { b.dir = d; G.dirty = true; }
       return;
@@ -174,6 +179,11 @@ function setupInput(cv) {
     const ruin = ruinAt(x, y);
     if (ruin) { openInspect({ ruin, x: ruin.x, y: ruin.y }); return; }
     if (UI.tool !== 'hand' && BUILD[UI.tool]) {
+      if (b && canReplace(UI.tool, b)) {
+        const err = build(UI.tool, x, y, b.t === 'belt' || b.t === 'fastbelt' ? b.dir : UI.dir);
+        if (err) toast(err, 'bad'); else { refreshAffordable(); toast(`${BUILD[b.t].n}를 ${BUILD[UI.tool].n}로 바꿨어요`, 'good'); }
+        return;
+      }
       if (b && !BUILD[UI.tool].floor) { openInspect(b); return; }
       const err = build(UI.tool, x, y, UI.dir);
       if (err) toast(err, 'bad'); else refreshAffordable();
@@ -762,6 +772,7 @@ function helpSheet() {
     <li><b>납품.</b> 만든 물건을 본부로 보내면 창고에 쌓이고 목표가 올라갑니다. 목표를 달성하면 새 건물이 열립니다.</li>
     <li><b>과부하.</b> 기계가 쓰는 회전력이 생산량보다 많으면 네트워크 전체가 멈춥니다. 축이 붉게 변하면 동력원을 더 붙이거나 네트워크를 나누세요.</li>
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
+    <li><b>편의 기능.</b> 축 위에 <i>기어박스</i>를 바로 놓으면 그 자리가 기어박스로 바뀌어요(반대도 돼요). 컨베이어 위에 <i>고속 컨베이어</i>를 끌면 덮어 깔려요. 같은 기계(용광로, 드릴, 분쇄기, 압착기 등)를 같은 방향으로 나란히 붙이면 물건이 옆 기계를 통과해 줄 끝 너머로 나가요.</li>
     <li><b>선별기와 창고 상자.</b> 섞인 컨베이어는 <i>선별기</i>로 나누고, 생산이 들쭉날쭉한 곳에는 <i>창고 상자</i>를 끼워 두세요.</li>
     <li><b>날씨와 밤.</b> 하루는 12분이에요. 비가 오면 물레바퀴, 강풍이 불면 풍차가 강해지고 가뭄에는 물레바퀴가 약해져요. 위쪽 날씨 버튼에서 다음 날씨를 미리 볼 수 있어요.</li>
     <li><b>의뢰와 크레딧.</b> <i>의뢰</i> 버튼에서 창고 물건으로 의뢰를 채우면 크레딧을 받아요. 크레딧은 꾸미기와 <i>기계 업그레이드</i>(레벨 3까지, 최대 2배)에 씁니다.</li>

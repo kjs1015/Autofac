@@ -200,7 +200,7 @@ function canPlace(t, x, y) {
   if (G.terrain[i] === 2) return '바위 위에는 지을 수 없어요';
   if (ruinAt(x, y)) return '유적이 있는 자리예요. 눌러서 고쳐 보세요';
   if (BUILD[t].floor) { if (G.floor[i] === BUILD[t].floor) return '이미 같은 바닥이에요'; }
-  else if (G.grid[i]) return '이미 건물이 있어요';
+  else if (G.grid[i] && !canReplace(t, G.grid[i])) return '이미 건물이 있어요';
   if ((t === 'drill' || t === 'edrill') && (!G.ore[i] || G.ore[i] === OIL)) return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : '드릴은 광맥 위에 놓아야 해요';
   if (t === 'pumpjack' && G.ore[i] !== OIL) return '원유 펌프는 유정 위에 놓아야 해요';
   if ((t === 'waterwheel' || t === 'pump') && !nearWater(x, y)) return `${BUILD[t].n}는 물 바로 옆에 놓아야 해요`;
@@ -209,9 +209,25 @@ function canPlace(t, x, y) {
   return null;
 }
 
+// 그 자리 건물을 철거하지 않고 바로 바꿀 수 있는 조합 (새 건물 → 바꿀 수 있는 기존 건물)
+const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt'], belt: ['fastbelt'] };
+function canReplace(t, old) { return !!(old && REPLACE[t] && REPLACE[t].includes(old.t)); }
+
 function build(t, x, y, dir) {
   const err = canPlace(t, x, y);
   if (err) return err;
+  const old = at(x, y);
+  if (old && canReplace(t, old)) {
+    // 옮기던 물건은 그대로 이어받는다
+    const keep = old.item ? { item: old.item, from: old.from, p: old.p } : null;
+    if (keep) old.item = null;
+    demolish(x, y);
+    const e2 = build(t, x, y, dir);
+    const nb = at(x, y);
+    if (!e2 && keep && nb) Object.assign(nb, keep);
+    else if (keep) refund(keep.item, 1);
+    return e2;
+  }
   const c = BUILD[t].cost;
   for (const k in c) G.stock[k] -= c[k];
   if (BUILD[t].floor) {
@@ -432,9 +448,18 @@ function insert(t, item, fromDir) {
   }
 }
 
+// 같은 종류의 기계가 나란히 붙어 있으면 그 기계들을 통과해서 너머로 내보낸다
+const PASS_THROUGH = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'alloy', 'assembler', 'refinery', 'mixer']);
 function pushOut(b, item) {
-  const t = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
-  return !!t && t !== b && insert(t, item, b.dir);
+  let x = b.x, y = b.y;
+  for (let k = 0; k < 16; k++) {
+    x += DIRS[b.dir][0]; y += DIRS[b.dir][1];
+    const t = at(x, y);
+    if (!t || t === b) return false;
+    if (t.t === b.t && PASS_THROUGH.has(b.t)) continue;
+    return insert(t, item, b.dir);
+  }
+  return false;
 }
 
 function deliver(item) {
