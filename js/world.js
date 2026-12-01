@@ -182,10 +182,30 @@ function goalProgress() {
   }));
 }
 
+// 분당 납품 속도 목표: [{k, now, need}]
+function goalRate(g) {
+  return Object.entries((g && g.rate) || {}).map(([k, n]) => ({ k, need: n, now: ratePerMin(k, 3) }));
+}
+function goalHold() {
+  const g = currentGoal(), e = G.extra || (G.extra = {});
+  if (!g || !g.rate) return GOAL_HOLD;
+  if (!e.goalHold || e.goalHold.id !== g.id) e.goalHold = { id: g.id, t: 0 };
+  return e.goalHold.t;
+}
+// 1초마다: 속도를 다 맞추고 있으면 유지 시간이 쌓이고, 하나라도 모자라면 처음부터
+function goalHoldTick(dt) {
+  const g = currentGoal();
+  if (!g || !g.rate) return;
+  goalHold();
+  const ok = goalRate(g).every(r => r.now >= r.need);
+  G.extra.goalHold.t = ok ? Math.min(GOAL_HOLD, G.extra.goalHold.t + dt) : 0;
+  if (ok) checkGoal();
+}
 function checkGoal() {
   const p = goalProgress();
   if (!p || !p.every(e => e.have >= e.n)) return;
   const g = currentGoal();
+  if (g.rate && goalHold() < GOAL_HOLD) return;
   G.done.add(g.id);
   if (isNight()) stat('nightGoal');
   refreshUnlocks();
@@ -743,12 +763,13 @@ function deliver(item) {
 }
 
 // 최근 1분 동안의 분당 납품량
-function ratePerMin(item) {
+// buckets: 최근 몇 칸(10초씩)으로 잴지. 목표 속도는 30초(3칸)로 재서 한꺼번에 쏟아붓는 걸로는 못 채운다
+function ratePerMin(item, buckets) {
   let n = G.rate.cur[item] || 0;
-  const recent = G.rate.buckets.slice(-6);
+  const recent = G.rate.buckets.slice(-(buckets || 6));
   for (const b of recent) n += b[item] || 0;
   const span = recent.length * 10 + G.rate.t;
-  return span > 5 ? n * 60 / span : 0;
+  return span > 10 ? n * 60 / span : 0;
 }
 
 // ── 수동 작업 (막혔을 때 탈출구) ──────────────────────────

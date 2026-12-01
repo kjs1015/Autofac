@@ -271,33 +271,34 @@ for (const r of RESEARCH) for (const t of r.types) RES_BY_TYPE[t] = r;
 
 // ── 목표 ─────────────────────────────────────────────────
 // id는 저장 파일에 쓰이므로 바꾸지 말 것. 순서대로 진행되고 마지막이 엔딩.
-// 하루 한 시간 정도 플레이하면 2~3주에 엔딩을 보도록 수량을 맞췄다.
-// (연구·레이저 드릴·분배 컨베이어 등이 들어간 뒤 다시 계산: 순수 생산 약 7~8시간 + 짓는 시간)
+// need: 누적 납품(목표가 시작된 뒤부터), rate: 분당 납품 속도. 속도를 GOAL_HOLD초 동안 유지해야 달성된다.
+// 기다리는 시간이 아니라 공장 규모로 진행되도록, 누적은 목표 속도로 8분쯤이면 채워지는 양으로 둔다.
+const GOAL_HOLD = 60;
 const GOALS = [
   { id: 'first_fire', t: '첫 번째 불꽃', need: { iron_ingot: 60 },
     unlock: ['crusher', 'press', 'splitter', 'windmill', 'chest', 'chaindrive', 'shifter'],
     d: '물레바퀴로 드릴을 돌려 철광석과 석탄을 캐고, 용광로에서 녹인 철 주괴를 본부로 보내세요.' },
-  { id: 'sheet_metal', t: '판금 공방', need: { iron_plate: 400, copper_ingot: 300 },
+  { id: 'sheet_metal', t: '판금 공방', need: { iron_plate: 160, copper_ingot: 120 }, rate: { iron_plate: 20 },
     unlock: ['dynamo', 'cable', 'assembler', 'pole', 'ubelt'],
     d: '압착기로 철판을 만들고 구리광맥도 열어 보세요. 드릴을 여러 대 돌려야 합니다.' },
-  { id: 'electric', t: '전기의 시대', need: { gear: 600, copper_wire: 1500 },
+  { id: 'electric', t: '전기의 시대', need: { gear: 120, copper_wire: 320 }, rate: { gear: 15, copper_wire: 40 },
     unlock: ['efurnace', 'steam', 'coalgen', 'fastbelt', 'filter', 'pump', 'pipe'],
     d: '발전기로 회전력을 전기로 바꾸고, 조립기로 톱니와 구리선을 만드세요.' },
-  { id: 'precision', t: '정밀 부품', need: { circuit: 1200, glass: 800 },
+  { id: 'precision', t: '정밀 부품', need: { circuit: 160, glass: 120 }, rate: { circuit: 20, glass: 15 },
     unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport', 'accu'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
-  { id: 'steel', t: '강철 시대', need: { steel: 2000, steel_beam: 1000 }, unlock: ['rail', 'station'],
+  { id: 'steel', t: '강철 시대', need: { steel: 240, steel_beam: 120 }, rate: { steel: 30, steel_beam: 15 }, unlock: ['rail', 'station'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
-  { id: 'motor', t: '모터 라인', need: { motor: 1600 }, unlock: ['pumpjack', 'oilpipe', 'refinery'],
+  { id: 'motor', t: '모터 라인', need: { motor: 120 }, rate: { motor: 15 }, unlock: ['pumpjack', 'oilpipe', 'refinery'],
     d: '톱니·회로·구리선을 한 조립기로 모아 모터를 만드세요.' },
-  { id: 'frame', t: '강철 골조', need: { steel_beam: 3200, circuit: 4800 }, unlock: ['laser', 'resonator'],
+  { id: 'frame', t: '강철 골조', need: { steel_beam: 320, circuit: 480 }, rate: { steel_beam: 40, circuit: 60 }, unlock: ['laser', 'resonator'],
     d: '공장을 크게 넓힐 때입니다. 강철 빔과 회로를 대량으로 납품하세요. 달성하면 먼 땅의 에테르 결정을 캘 레이저 드릴이 열려요.' },
-  { id: 'advanced', t: '고급 부품', need: { adv_circuit: 2400, battery: 1600, ether_crystal: 1000 }, unlock: ['charger', 'fusion', 'qasm'],
+  { id: 'advanced', t: '고급 부품', need: { adv_circuit: 160, battery: 120, ether_crystal: 160 }, rate: { adv_circuit: 20, battery: 15, ether_crystal: 20 }, unlock: ['charger', 'fusion', 'qasm'],
     d: '정밀 회로와 배터리 라인을 세우고, 레이저 드릴과 결정 공명기로 정제 결정을 모으세요.' },
-  { id: 'servo', t: '서보 공정', need: { servo: 1400, energy_cell: 600 }, unlock: ['telepad'],
+  { id: 'servo', t: '서보 공정', need: { servo: 100, energy_cell: 64 }, rate: { servo: 12, energy_cell: 8 }, unlock: ['telepad'],
     d: '서보 모터를 만들고, 에너지 셀로 핵융합로를 돌려 전력을 키우세요.' },
-  { id: 'robot_arm', t: '로봇 팔', need: { robot_arm: 700, quantum_chip: 600 }, unlock: [],
+  { id: 'robot_arm', t: '로봇 팔', need: { robot_arm: 48, quantum_chip: 64 }, rate: { robot_arm: 6, quantum_chip: 8 }, unlock: [],
     d: '로봇 팔과 양자 칩을 조립하세요. 양자 조립기가 있으면 훨씬 빨라요.' },
-  { id: 'core', t: '자동화 코어', need: { core: 320 }, unlock: ['launchpad'], ending: true,
+  { id: 'core', t: '자동화 코어', need: { core: 40 }, rate: { core: 4 }, unlock: ['launchpad'], ending: true,
     d: '로봇 팔, 양자 칩, 중력자 코일로 자동화 코어를 완성하면 공장이 스스로 돌아갑니다.' },
 ];

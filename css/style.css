@@ -71,6 +71,10 @@ button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font-size: 13px; color: var(--text); }
 .steps li.ok { color: var(--muted); text-decoration: line-through; }
 
+.goal .grate { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.goal .grate b { color: var(--text); font-weight: 600; }
+.goal .grate b.ok { color: var(--ok); }
+
 /* 상단 상태 칩 */
 .chip-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; white-space: nowrap; font-weight: 500; }
 .chip-btn b { font-weight: 700; }

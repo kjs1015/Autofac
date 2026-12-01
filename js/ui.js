@@ -550,7 +550,13 @@ function renderGoal() {
     const n = GOALS.indexOf(g) + 1;
     html = `<span class="gk">목표 ${n} / ${GOALS.length}</span><span class="gt">${esc(g.t)}</span>` +
       p.map(e => `<span class="gp"><span class="gl">${esc(itemName(e.k))}</span><span class="bar"><b style="width:${(e.have / e.n * 100).toFixed(1)}%"></b></span><span class="gn">${e.have}/${e.n}</span></span>`).join('');
-    const hint = G.settings.noHint ? '' : nextHint(g);
+    const rates = goalRate(g);
+    if (rates.length) {
+      const hold = Math.floor(goalHold());
+      html += `<span class="grate">분당 ${rates.map(r => `<b class="${r.now >= r.need ? 'ok' : ''}">${esc(itemName(r.k))} ${Math.floor(r.now)}/${r.need}</b>`).join(' · ')} · 유지 ${hold}/${GOAL_HOLD}초</span>`;
+    }
+    let hint = G.settings.noHint ? '' : nextHint(g);
+    if (!G.settings.noHint && p.every(e => e.have >= e.n) && rates.some(r => r.now < r.need)) hint = '누적은 다 찼어요. 라인을 늘려 분당 납품 속도를 목표까지 올리세요';
     if (hint) html += `<span class="gh">다음: ${esc(hint)}</span>`;
   }
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
@@ -1023,11 +1029,12 @@ function goalSheet() {
   const list = GOALS.map((g, i) => {
     const state = G.done.has(g.id) ? 'done' : g === cur ? 'now' : 'later';
     const unlock = g.unlock.length ? `<p class="un">해금: ${g.unlock.map(u => esc(BUILD[u].n)).join(', ')}</p>` : '';
-    const need = Object.entries(g.need).map(([k, n]) => `${esc(itemName(k))} ${n.toLocaleString()}`).join(' · ');
+    const need = Object.entries(g.need).map(([k, n]) => `${esc(itemName(k))} ${n.toLocaleString()}`).join(' · ')
+      + (g.rate ? ` / 분당 ${Object.entries(g.rate).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(' · ')}을 ${GOAL_HOLD}초 유지` : '');
     const steps = state === 'now' ? `<ul class="steps">${goalSteps(g).map(s => `<li class="${s.ok ? 'ok' : ''}">${s.ok ? '✓' : '·'} ${esc(s.t)}</li>`).join('')}</ul>` : '';
     return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(g.t)}${g.ending ? ' · 엔딩' : ''}</b><p>${esc(g.d)}</p><p class="need">납품: ${need}</p>${unlock}${steps}</div></li>`;
   }).join('');
-  openSheet(`<h2>목표</h2><p class="desc">플레이 시간 ${fmtTime(G.playTime)}. 하루 한 시간쯤 하면 2~3주 만에 엔딩을 보도록 맞췄어요.</p>
+  openSheet(`<h2>목표</h2><p class="desc">플레이 시간 ${fmtTime(G.playTime)}. 목표는 누적 납품과 함께 <b>분당 납품 속도</b>를 1분 동안 유지해야 달성돼요. 기다리는 것보다 공장을 키우는 만큼 빨리 나아가요.</p>
     <div class="menu"><button class="act" data-m="toggle-hint">${G.settings.noHint ? '목표 카드에 다음 할 일 보이기' : '목표 카드의 다음 할 일 숨기기'}</button></div><ol class="goals">${list}</ol>`, 'goals');
 }
 

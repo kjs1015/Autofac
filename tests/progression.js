@@ -78,6 +78,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
     localStorage.clear(); newGame(12345, 0);
     const steps = [];
     for (const g of GOALS) {
+      G.extra.goalHold = { id: g.id, t: GOAL_HOLD };   // 속도 유지 조건은 이 테스트에서 채운 것으로 둔다
       for (const [k, n] of Object.entries(g.need)) for (let i = 0; i < n; i++) deliver(k);
       steps.push({ id: g.id, done: G.done.has(g.id), unlocks: g.unlock.every(u => G.unlocked.has(u)) });
     }

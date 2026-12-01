@@ -435,11 +435,13 @@ function initFeatures() {
   weather();
   contractTick();
 }
-let featAcc = 0;
+let featAcc = 0, holdAcc = 0;
 function featureTick(dt) {
   timeTick(dt);
   researchTick(dt);
   featAcc += dt;
+  holdAcc += dt;
+  if (holdAcc >= 1) { goalHoldTick(holdAcc); holdAcc = 0; }
   if (featAcc >= 2) {
     featAcc = 0;
     contractTick();
