@@ -136,6 +136,8 @@ const BUILD = {
                 d: '가로 줄과 세로 줄이 섞이지 않고 서로 지나가게 합니다. 컨베이어를 끌어서 기존 줄을 가로질러 지나가면 저절로 만들어져요.' },
   ubelt:      { n: '지하 컨베이어', cat: 'logi', cost: { iron_plate: 4 }, speed: 2,
                 d: '입구와 출구를 같은 방향으로 놓으면 그 사이 5칸까지 건물 밑으로 지나갑니다. 처음 놓은 것이 입구, 그 앞 6칸 안에 같은 방향으로 놓은 것이 출구가 돼요.' },
+  manifold:   { n: '분배 컨베이어', cat: 'logi', cost: { iron_ingot: 3 }, line: true,
+                d: '끌어서 깔면 옆에 닿은 기계·컨베이어와 줄 끝이 모두 출구가 되고, 들어온 물건을 출구 비율대로 나눠 줍니다(기본 1:1). 용광로 줄 옆에 깔고 광석과 석탄을 섞어 보내면 고르게 들어가요. 비율은 칸을 눌러 바꿔요.' },
   splitter:   { n: '분배기', cat: 'logi', cost: { iron_ingot: 4 },
                 d: '들어온 물건을 나머지 세 방향으로 번갈아 내보냅니다.' },
   filter:     { n: '선별기', cat: 'logi', cost: { iron_plate: 4, circuit: 2 }, dirful: true, pick: true,
@@ -226,7 +228,7 @@ const BUILD = {
   hub:        { n: '본부', cat: null, cost: {},
                 d: '들어온 물건은 모두 창고에 쌓이고 목표 납품으로 집계됩니다.' },
 };
-const START_UNLOCK = ['belt', 'crossbelt', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace',
+const START_UNLOCK = ['belt', 'crossbelt', 'manifold', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace',
   'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',

@@ -429,6 +429,7 @@ function rebuildNets() {
   buildKinGroups();
   buildRailPaths();
   pairTunnels();
+  buildManifolds();
   G.dirty = false;
 }
 
@@ -681,6 +682,9 @@ function insert(t, item, fromDir) {
     case 'belt': case 'fastbelt':
       if (t.item || t.dir === opp(fromDir)) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
+    case 'manifold':
+      if (t.item || t.dir !== fromDir) return false;   // 뒤에서만 받는다
+      t.item = item; t.p = 0; t.from = fromDir; t.tg = -1; return true;
     case 'ubelt':
       if (t.ro === 'out' || t.item || fromDir === opp(t.dir)) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
@@ -780,6 +784,7 @@ function machineTick(b, dt, speed) {
     b.p = 0;
   }
   if (b.t === 'furnace') {
+    shareFuel(b, dt);
     if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += def.fuel; }
     speed = b.burn > 0 ? 1 : 0;
     if (speed > 0) b.burn = Math.max(0, b.burn - dt);
@@ -804,6 +809,7 @@ function drillTick(b, dt, speed) {
 }
 
 function burnerTick(b, dt, active) {
+  shareFuel(b, dt);
   if (active) {
     if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += BUILD[b.t].fuel; }
     if (b.burn > 0) b.burn = Math.max(0, b.burn - dt);
@@ -906,6 +912,7 @@ function tick(dt) {
         }
         break;
       case 'splitter': case 'filter': routeTick(b, dt); break;
+      case 'manifold': manifoldTick(b, dt); break;
       case 'ubelt':
         if (b.item) {
           b.p += dt * BUILD.ubelt.speed;
@@ -941,7 +948,7 @@ function tick(dt) {
       case 'fusion': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'telepad': telepadTick(b, dt); break;
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;
-      case 'furnace': machineTick(b, dt, 1); break;
+      case 'furnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, 1); break;
       case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;
       case 'steam': { const n = kinNet(b); burnerTick(b, dt, !!(n && n.load > 0)); break; }
       case 'coalgen': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }

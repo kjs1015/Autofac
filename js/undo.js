@@ -39,6 +39,7 @@ function undoLast() {
         if (st.lk) b.lk = st.lk;
         if (st.wi) b.wi = st.wi.slice();
         if (st.rt) b.rt = st.rt;
+        for (const k of ['wl', 'wr', 'we']) if (st[k] != null) b[k] = st[k];
         if (st.cb && !b.cb && build('cable', x, y, 0)) failed++;
         if (st.ro) b.ro = st.ro;
         if (st.sh != null && build('shaft', x, y, st.sh)) failed++;

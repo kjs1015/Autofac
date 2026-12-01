@@ -263,6 +263,43 @@ function drawBuilding(ctx, b, icon) {
   const working = icon || b.st === 'work';
 
   switch (b.t) {
+    case 'manifold': {
+      ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
+      ctx.fillStyle = '#2b2a35'; ctx.fillRect(-20, -15, 40, 30);
+      ctx.fillStyle = '#7d6aa8'; ctx.fillRect(-20, -16, 40, 3); ctx.fillRect(-20, 13, 40, 3);
+      const off = (t * 3) % 1;
+      ctx.save(); ctx.beginPath(); ctx.rect(-20, -13, 40, 26); ctx.clip();
+      ctx.strokeStyle = '#4a4560'; ctx.lineWidth = 3; ctx.beginPath();
+      for (let k = -1; k < 3; k++) { const x = -20 + (k + off) * 13.4; ctx.moveTo(x - 4, -7); ctx.lineTo(x + 2, 0); ctx.lineTo(x - 4, 7); }
+      ctx.stroke(); ctx.restore();
+      // 옆 출구 표시와 비율
+      const g = b.mg;
+      for (const [side, key, sy] of [[3, 'wl', -1], [1, 'wr', 1]]) {
+        const real = (b.dir + side) & 3;
+        const isOut = icon || (g && g.outs.some(o => o.i === b.mi && o.d === real));
+        if (!isOut) continue;
+        ctx.fillStyle = '#c9a8ff';
+        ctx.beginPath(); ctx.moveTo(-4, sy * 14); ctx.lineTo(4, sy * 14); ctx.lineTo(0, sy * 20); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      if (!icon) {
+        const labels = [];
+        for (const [side, key] of [[3, 'wl'], [1, 'wr']]) {
+          const real = (b.dir + side) & 3;
+          if (g && g.outs.some(o => o.i === b.mi && o.d === real)) labels.push([real, mw(b[key])]);
+        }
+        if (g && g.outs.some(o => o.i === b.mi && o.d === b.dir)) labels.push([b.dir, mw(b.we)]);
+        ctx.font = '700 9px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+        for (const [d, w] of labels) {
+          if (w === 1) continue;
+          const lx = 20 + DIRS[d][0] * 11, ly = 23 + DIRS[d][1] * 11;
+          ctx.fillStyle = 'rgba(20,16,30,0.85)'; ctx.fillRect(lx - 5, ly - 8, 10, 10);
+          ctx.fillStyle = '#e8dcff'; ctx.fillText(String(w), lx, ly);
+        }
+        ctx.textAlign = 'left';
+      }
+      break;
+    }
     case 'ubelt': {
       const out = b.ro === 'out';
       ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
@@ -1075,7 +1112,7 @@ function itemPos(b) {
 }
 
 const ROUTERS = new Set(['splitter', 'filter']);
-const GROUND_TYPES = new Set(['belt', 'fastbelt', 'crossbelt', 'ubelt', 'shaft', 'cable', 'pipe', 'rail']);
+const GROUND_TYPES = new Set(['belt', 'fastbelt', 'crossbelt', 'ubelt', 'manifold', 'shaft', 'cable', 'pipe', 'rail']);
 
 function render(ctx, cam, view, ui) {
   const { w, h, dpr } = view;
@@ -1121,6 +1158,8 @@ function render(ctx, cam, view, ui) {
       const ground = GROUND_TYPES.has(b.t);
       if (pass === 0 && ground) {
         ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); ctx.restore();
+      } else if (pass === 1 && b.t === 'manifold' && b.item) {
+        const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1);
       } else if (pass === 1 && b.t === 'ubelt' && b.item) {
         if (b.ro === 'out' ? b.p > 0.45 : b.p < 0.55) { const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1); }
       } else if (pass === 1 && b.t === 'crossbelt') {

@@ -608,6 +608,23 @@ function renderInspect() {
       if (canTravel()) h += travelButtons();
     }
     if (b.sh != null) h += `<p class="kv">아래에 <b>${b.sh ? '세로' : '가로'}</b> 축이 지나가요. 철거하면 축도 함께 철거돼요.</p>`;
+    if (b.t === 'manifold') {
+      const g = b.mg;
+      const side = { wl: '왼쪽', wr: '오른쪽', we: '줄 끝' };
+      const rows = [];
+      for (const [key, d] of [['wl', (b.dir + 3) & 3], ['wr', (b.dir + 1) & 3]]) {
+        const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+        if (nb && nb.t !== 'manifold') rows.push([key, BUILD[nb.t].n]);
+      }
+      const last = g && g.tiles[g.tiles.length - 1] === b;
+      const front = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+      if (last && front && front.t !== 'manifold') rows.push(['we', BUILD[front.t].n]);
+      h += `<h3>이 칸의 출구 비율</h3>` + (rows.length ? rows.map(([k, n]) => `<div class="ratio"><span>${side[k]} · ${esc(n)}</span>
+          <button class="act" data-act="mw" data-k="${k}" data-v="-1" aria-label="줄이기">−</button><b>${mw(b[k])}</b><button class="act" data-act="mw" data-k="${k}" data-v="1" aria-label="늘리기">+</button></div>`).join('')
+        : '<p class="kv">옆에 닿은 기계나 컨베이어가 없어요</p>');
+      if (g) h += `<p class="kv">이 줄 전체 출구 <b>${g.outs.length}</b>개 · 비율 ${g.outs.map(o => o.w).join(' : ') || '없음'}</p>
+        <p class="kv">물건은 줄 맨 앞(화살표 반대쪽)으로 넣어 주세요. 0이면 그 출구로 보내지 않아요.</p>`;
+    }
     if (b.t === 'chaindrive') {
       const tgt = chainTarget(b);
       const near = G.list.filter(o => o.t === 'chaindrive' && o !== b && dist2(o, b) <= CHAIN_RANGE).sort((p, q) => dist2(p, b) - dist2(q, b));
@@ -898,6 +915,7 @@ function setupInspect() {
       case 'wire': UI.wireFrom = UI.wireFrom === b ? null : b; renderInspect(); break;
       case 'unwire': { const [x, y] = a.dataset.id.split(',').map(Number); const o = at(x, y); if (o) toggleWire(b, o); renderInspect(); break; }
       case 'ratio': b.rt = +a.dataset.id; G.dirty = true; renderInspect(); break;
+      case 'mw': { const k = a.dataset.k; b[k] = Math.max(0, Math.min(9, mw(b[k]) + (+a.dataset.v))); G.dirty = true; renderInspect(); break; }
       case 'chain': b.lk = a.dataset.id || null; G.dirty = true; renderInspect(); break;
       case 'ro': b.ro = a.dataset.id; G.dirty = true; renderInspect(); break;
       case 'tpmode': if (b.mode !== a.dataset.id) { b.mode = a.dataset.id; b.tgt = null; } renderInspect(); break;
@@ -976,6 +994,7 @@ function helpSheet() {
     <li><b>컨베이어 합치기와 교차.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌고 멈추면 합쳐지고, 그대로 가로질러 지나가면 겹친 칸이 <i>교차 컨베이어</i>가 되어 두 줄이 섞이지 않고 지나가요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
+    <li><b>분배 컨베이어와 연료 나눠 쓰기.</b> <i>분배 컨베이어</i>를 기계 줄 옆에 깔면 옆에 닿은 기계와 컨베이어마다 물건을 비율대로 나눠 줘요. 칸을 눌러 비율(0~9)을 바꿀 수 있어요. 나란히 붙은 용광로·증기 엔진·화력 발전기·핵융합로는 연료를 서로 나눠 써서, 한 곳에만 석탄을 넣어도 퍼져요.</li>
     <li><b>회전 속도와 축전기.</b> <i>변속기</i>로 축의 속도를 ×½·×2·×4로 바꿀 수 있어요. 빨라진 쪽의 드릴·분쇄기·발전기는 그만큼 빨리 돌지만 회전력도 그만큼 더 써요. <i>축전기</i>는 남는 전기를 모아 두었다가 밤이나 가뭄에 꺼내 써요.</li>
     <li><b>되돌리기와 구역 철거.</b> 툴바의 <i>되돌리기</i>로 방금 한 설치·철거를 취소해요(끌기 한 번이 한 단계, 최근 30단계). 철거 도구로 끌어서 네모를 그리면 그 안을 한 번에 철거해요.</li>
     <li><b>여러 대 놓기.</b> 드릴 같은 기계를 고른 채 끌면 처음 끈 방향으로 줄지어 놓여요. 건물을 고른 동안 화면 이동은 두 손가락으로 해요.</li>
