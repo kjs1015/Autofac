@@ -154,6 +154,7 @@ function placeHub(hx, hy) {
 function makeB(t, x, y, dir) {
   const b = { t, x, y, dir, inv: {}, out: [], p: 0, cur: null, fuel: 0, burn: 0,
               item: null, from: dir, rr: 0, st: 'idle', rec: null, fi: null, kn: -1, en: -1, fn: -1, on: -1, lv: 1 };
+  if (BUILD[t] && BUILD[t].size > 1) b.w = BUILD[t].size;
   if (t === 'assembler') b.rec = RECIPES.asm[0].id;
   if (t === 'refinery') b.rec = RECIPES.refine[0].id;
   if (t === 'station') { b.mode = 'load'; b.cart = null; }
@@ -214,7 +215,29 @@ function checkGoal() {
 }
 
 // ── 건설 / 철거 ──────────────────────────────────────────
+// 큰 건물(size 3)은 누른 칸이 가운데. 왼쪽 위 칸을 돌려준다
+const bsize = t => (BUILD[t] && BUILD[t].size) || 1;
+function origin(t, x, y) { const s = bsize(t); return s > 1 ? [x - (s >> 1), y - (s >> 1)] : [x, y]; }
+function canPlaceBig(t, x, y) {
+  const s = bsize(t), [ox, oy] = origin(t, x, y);
+  if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
+  let ore = 0;
+  for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
+    const cx = ox + dx, cy = oy + dy;
+    if (!inMap(cx, cy)) return '지도 밖까지 걸쳐요';
+    const i = idx(cx, cy);
+    if (G.terrain[i]) return '물이나 바위가 걸쳐 있어요';
+    if (ruinAt(cx, cy)) return '유적이 걸쳐 있어요';
+    if (G.grid[i]) return '다른 건물이 걸쳐 있어요 (3×3 칸이 비어야 해요)';
+    if (G.ore[i] && G.ore[i] !== OIL) ore++;
+  }
+  if (t === 'excavator' && ore < 3) return '굴착기는 광맥 칸이 3개 이상 걸쳐야 해요';
+  const c = BUILD[t].cost;
+  for (const k in c) if ((G.stock[k] || 0) < c[k]) return `재료 부족: ${itemName(k)} ${c[k]}개 필요`;
+  return null;
+}
 function canPlace(t, x, y) {
+  if (BUILD[t] && BUILD[t].size > 1) return canPlaceBig(t, x, y);
   if (!inMap(x, y)) return '지도 밖이에요';
   const i = idx(x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
@@ -249,6 +272,17 @@ function canStack(t, old) {
 function build(t, x, y, dir) {
   const err = canPlace(t, x, y);
   if (err) return err;
+  if (bsize(t) > 1) {
+    const [ox, oy] = origin(t, x, y), s = bsize(t);
+    for (const k in BUILD[t].cost) G.stock[k] -= BUILD[t].cost[k];
+    const b = makeB(t, ox, oy, dir);
+    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) G.grid[idx(ox + dx, oy + dy)] = b;
+    G.list.push(b);
+    G.dirty = true;
+    stat('built');
+    undoNote({ op: 'build', x: ox, y: oy });
+    return null;
+  }
   const old = at(x, y);
   if (old && canStack(t, old) && t === 'cable') {
     for (const k in BUILD.cable.cost) G.stock[k] -= BUILD.cable.cost[k];
@@ -356,7 +390,8 @@ function demolish(x, y) {
   if (b.cart && b.cart.items) b.cart.items.forEach(it => refund(it, 1));
   refundUpgrades(b);
   if (b.t === 'droneport') droneRefund(b);
-  G.grid[idx(x, y)] = null;
+  if ((b.w || 1) > 1) { for (let dy = 0; dy < b.w; dy++) for (let dx = 0; dx < b.w; dx++) G.grid[idx(b.x + dx, b.y + dy)] = null; }
+  else G.grid[idx(x, y)] = null;
   G.list.splice(G.list.indexOf(b), 1);
   if (b.cb) {   // 건물 아래 전선은 남긴다
     const c = makeB('cable', x, y, 0);
@@ -453,6 +488,22 @@ function rebuildNets() {
   G.dirty = false;
 }
 
+// 이웃 건물들 [건물, 방향]. 큰 건물은 둘레 칸 모두를 본다
+function around(b) {
+  const out = [], s = b.w || 1;
+  if (s === 1) {
+    for (let d = 0; d < 4; d++) { const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]); if (nb && nb !== b) out.push([nb, d]); }
+    return out;
+  }
+  const seen = new Set();
+  for (let k = 0; k < s; k++) {
+    for (const [x, y, d] of [[b.x + s, b.y + k, 0], [b.x + k, b.y + s, 1], [b.x - 1, b.y + k, 2], [b.x + k, b.y - 1, 3]]) {
+      const nb = at(x, y);
+      if (nb && nb !== b && !seen.has(nb)) { seen.add(nb); out.push([nb, d]); }
+    }
+  }
+  return out;
+}
 function flood(start, key, nets, side, extra, links) {
   const id = nets.length, net = Object.assign({ m: [] }, extra);
   nets.push(net);
@@ -461,14 +512,33 @@ function flood(start, key, nets, side, extra, links) {
   while (stack.length) {
     const b = stack.pop();
     net.m.push(b);
-    for (let d = 0; d < 4; d++) {
+    for (const [nb, d] of around(b)) {
       if (!side(b, d)) continue;
-      const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
-      if (nb && nb !== b && nb[key] < 0 && side(nb, opp(d))) { nb[key] = id; stack.push(nb); }
+      if (nb[key] < 0 && side(nb, opp(d))) { nb[key] = id; stack.push(nb); }
     }
     const more = links && links.get(b);
     if (more) for (const nb of more) if (nb[key] < 0) { nb[key] = id; stack.push(nb); }
   }
+}
+
+// ── 굴착기 ───────────────────────────────────────────────
+function excavatorOres(b) {
+  const list = [];
+  for (let dy = 0; dy < b.w; dy++) for (let dx = 0; dx < b.w; dx++) {
+    const o = G.ore[idx(b.x + dx, b.y + dy)];
+    if (o && ORE_ITEM[o]) list.push(ORE_ITEM[o]);
+  }
+  return list;
+}
+function excavatorTick(b, dt) {
+  if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
+  if (b.out.length >= 6) { b.st = 'full'; return; }
+  const ores = excavatorOres(b), power = elecRatio(b);
+  if (!ores.length) { b.st = 'idle'; return; }
+  if (power <= 0) { b.st = 'nopower'; return; }
+  b.st = 'work';
+  b.p += dt * Math.min(4.5, ores.length * 0.5) * power * lvMul(b);
+  while (b.p >= 1 && b.out.length < 6) { b.p -= 1; b.rr = (b.rr + 1) % ores.length; b.out.push(ores[b.rr]); }
 }
 
 // ── 순간이동 패드 ────────────────────────────────────────
@@ -684,7 +754,7 @@ function acceptsItem(b, item) {
   if (def.store) return b.out.length < def.store ? 'store' : false;
   if (b.t === 'telepad') return b.mode === 'send' && b.out.length < 40 ? 'store' : false;
   if (def.fuel && item === (def.fuelItem || 'coal')) {
-    if (b.fuel < 8) return 'fuel';
+    if (b.fuel < (def.fuelCap || 8)) return 'fuel';
     if (!def.recipes) return false;
   }
   for (const r of recipeList(b)) {
@@ -743,11 +813,13 @@ function usesItem(t, item) {
 }
 // 기계의 출력은 앞쪽 블럭을 넘어서, 그 물건을 받는 첫 블럭에 들어간다 (최대 16칸)
 function pushOut(b, item) {
-  let x = b.x, y = b.y;
+  const s = b.w || 1;
+  let x = b.x + (s >> 1), y = b.y + (s >> 1);
   for (let k = 0; k < 16; k++) {
     x += DIRS[b.dir][0]; y += DIRS[b.dir][1];
     const t = at(x, y);
-    if (!t || t === b) return false;
+    if (t === b) continue;                 // 큰 건물은 자기 칸을 지나 바깥으로
+    if (!t) return false;
     if (LOGI_T.has(t.t)) return insert(t, item, b.dir);           // 물류 블럭: 넣거나 기다림
     if (usesItem(t, item)) return insert(t, item, b.dir);         // 재료로 쓰는 기계: 넣거나 기다림
     // 그 밖의 블럭(다른 레시피 기계·축·전선·장식 등)은 넘어간다
@@ -891,7 +963,7 @@ function tick(dt) {
     n.sup = 0; n.use = 0;
     for (const b of n.m) {
       if (b.t === 'pump' && b.water) n.sup += BUILD.pump.pump * lvMul(b);
-      if (BUILD[b.t].drink && (b.t !== 'steam' && b.t !== 'coalgen' || b.burn > 0)) n.use += BUILD[b.t].drink;
+      if (BUILD[b.t].drink && (b.t !== 'steam' && b.t !== 'coalgen' && b.t !== 'turbine' || b.burn > 0)) n.use += BUILD[b.t].drink;
     }
     n.ratio = n.use ? Math.min(1, n.sup / n.use) : (n.sup > 0 ? 1 : 0);
   }
@@ -906,6 +978,7 @@ function tick(dt) {
     for (const b of n.m) {
       if (b.t === 'dynamo' && kinOk(b)) n.gen += Math.round(BUILD.dynamo.gen * lvMul(b) * kinSpeed(b));
       if (b.t === 'fusion' && b.burn > 0) n.gen += Math.round(BUILD.fusion.gen * lvMul(b));
+      if (b.t === 'turbine' && b.burn > 0) n.gen += Math.round(BUILD.turbine.gen * lvMul(b) * waterRatio(b));
       if (b.t === 'coalgen' && b.burn > 0) n.gen += Math.round(BUILD.coalgen.gen * lvMul(b) * (1 + 0.5 * waterRatio(b)));
       n.use += BUILD[b.t].use || 0;
     }
@@ -980,6 +1053,8 @@ function tick(dt) {
       case 'resonator': case 'charger': case 'qasm': machineTick(b, dt, elecRatio(b)); break;
       case 'fusion': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'telepad': telepadTick(b, dt); break;
+      case 'excavator': excavatorTick(b, dt); break;
+      case 'turbine': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); if (b.st === 'work' && waterRatio(b) <= 0) b.st = 'nopower'; break; }
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;
       case 'furnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, 1); break;
       case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;

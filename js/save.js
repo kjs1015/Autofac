@@ -149,7 +149,10 @@ function loadBuildingRows(rows) {
     if (!Array.isArray(row)) continue;
     const [t, x, y, d, st] = row;
     if (!BUILD[t] || t === 'hub') { G.orphans.push(row); continue; }   // 모르는 건물은 버리지 않고 보관
-    if (!inMap(x, y) || at(x, y)) continue;
+    const sz = (BUILD[t] && BUILD[t].size) || 1;
+    let blocked = false;
+    for (let dy = 0; dy < sz && !blocked; dy++) for (let dx = 0; dx < sz; dx++) if (!inMap(x + dx, y + dy) || at(x + dx, y + dy)) { blocked = true; break; }
+    if (blocked) continue;
     const b = makeB(t, x | 0, y | 0, (d | 0) & 3);
     if (isObj(st)) {
       if (typeof st.it === 'string') { b.item = st.it; b.from = (st.f | 0) & 3; b.p = Math.min(1, +st.p || 0); }
@@ -195,7 +198,7 @@ function loadBuildingRows(rows) {
                    items: st.cart.items.filter(i => typeof i === 'string'), wait: +st.cart.wait || 0 };
       }
     }
-    G.grid[idx(b.x, b.y)] = b;
+    for (let dy = 0; dy < (b.w || 1); dy++) for (let dx = 0; dx < (b.w || 1); dx++) G.grid[idx(b.x + dx, b.y + dy)] = b;
     G.list.push(b);
   }
 }

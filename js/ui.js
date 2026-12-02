@@ -543,7 +543,12 @@ function updateResearchProgress() {
 function renderGoal() {
   const g = currentGoal(), el = $('#goalCard');
   let html;
-  if (!g) {
+  if (!g && megaActive()) {
+    const st = megaStage(), p = megaProgress(), rates = megaRates(), m = mega();
+    html = `<span class="gk">메가 프로젝트 · 공장 속도 +${Math.round((megaMul() - 1) * 100)}%</span><span class="gt">${esc(st.proj.n)} ${st.stage}${st.proj.stages ? '/' + st.proj.stages : ''}단계</span>` +
+      p.map(e => `<span class="gp"><span class="gl">${esc(itemName(e.k))}</span><span class="bar"><b style="width:${(e.have / e.n * 100).toFixed(1)}%"></b></span><span class="gn">${e.have}/${e.n}</span></span>`).join('') +
+      `<span class="grate">분당 ${rates.map(r => `<b class="${r.now >= r.need ? 'ok' : ''}">${esc(itemName(r.k))} ${Math.floor(r.now)}/${r.need}</b>`).join(' · ')} · 유지 ${Math.floor(m.hold || 0)}/${GOAL_HOLD}초</span>`;
+  } else if (!g) {
     html = `<span class="gk">엔딩 달성</span><span class="gt">자유롭게 공장을 키워 보세요</span>`;
   } else {
     const p = goalProgress();
@@ -583,11 +588,11 @@ function chips(obj) {
 }
 function countList(arr) { const o = {}; arr.forEach(i => o[i] = (o[i] || 0) + 1); return o; }
 const recipeText = r => `${Object.entries(r.in).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(' + ')} → ${Object.entries(r.out).map(([k, n]) => `${esc(itemName(k))} ${n}`).join(', ')}`;
-const NO_ROTATE = new Set(['cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump', 'chaindrive', 'pole', 'oilpipe',
+const NO_ROTATE = new Set(['turbine', 'cable', 'splitter', 'windmill', 'waterwheel', 'gearbox', 'pipe', 'rail', 'pump', 'chaindrive', 'pole', 'oilpipe',
   'lamp', 'tree', 'flowerbed', 'flag']);
 const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
   'pump', 'mixer', 'station', 'lamp', 'droneport', 'pumpjack', 'refinery', 'launchpad', 'accu',
-  'laser', 'resonator', 'charger', 'fusion', 'qasm', 'telepad']);
+  'laser', 'resonator', 'charger', 'fusion', 'qasm', 'telepad', 'excavator', 'turbine']);
 
 function renderInspect() {
   const b = UI.sel;
@@ -706,6 +711,8 @@ function renderInspect() {
         (wires.length ? `<div class="targets">${wires.map(o => `<button class="act" data-act="unwire" data-id="${o.x},${o.y}">${Math.round(Math.hypot(o.x - b.x, o.y - b.y))}칸 전선 끊기</button>`).join('')}</div>` : '');
     }
     if (b.cb) h += `<p class="kv">아래로 전선이 지나가요. 이 건물을 철거해도 전선은 남아요.</p>`;
+ if (b.t === 'excavator') { const ores = excavatorOres(b); h += `<p class="kv">걸친 광맥 <b>${ores.length}</b>칸 · 초당 <b>${(Math.min(4.5, ores.length * 0.5) * lvMul(b)).toFixed(1)}</b>개 (${[...new Set(ores)].map(k => esc(itemName(k))).join('·') || '없음'})</p>`; }
+    if (b.t === 'turbine') h += `<p class="kv">지금 출력 <b>${b.burn > 0 ? Math.round(BUILD.turbine.gen * lvMul(b) * waterRatio(b)) : 0}kW</b> · 파이프로 물(초당 30)과 컨베이어로 석탄을 대 주세요</p>`;
     if (b.t === 'fusion') h += `<p class="kv">지금 출력 <b>${b.burn > 0 ? Math.round(BUILD.fusion.gen * lvMul(b)) : 0}kW</b> · 에너지 셀은 컨베이어나 손으로 넣어 주세요</p>`;
     if (b.t === 'telepad') {
       h += `<h3>패드 종류</h3><div class="row tight">
@@ -1034,8 +1041,18 @@ function goalSheet() {
     const steps = state === 'now' ? `<ul class="steps">${goalSteps(g).map(s => `<li class="${s.ok ? 'ok' : ''}">${s.ok ? '✓' : '·'} ${esc(s.t)}</li>`).join('')}</ul>` : '';
     return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(g.t)}${g.ending ? ' · 엔딩' : ''}</b><p>${esc(g.d)}</p><p class="need">납품: ${need}</p>${unlock}${steps}</div></li>`;
   }).join('');
+  let megaHtml = '';
+  if (megaActive()) {
+    const m = mega(), st = megaStage();
+    megaHtml = `<h3 class="sh">메가 프로젝트 · 완성 ${m.done || 0}단계 · 공장 속도 +${Math.round((megaMul() - 1) * 100)}%</h3><ol class="goals">` + MEGA.map((pj, i) => {
+      const doneN = megaDoneOf(pj.id), cur = st.proj === pj;
+      const state = pj.stages && doneN >= pj.stages ? 'done' : cur ? 'now' : 'later';
+      const items = Object.keys(pj.base).map(k => esc(itemName(k))).join(' · ');
+      return `<li class="${state}"><span class="gi">${i + 1}</span><div><b>${esc(pj.n)}</b> <span class="kv">${doneN}${pj.stages ? '/' + pj.stages : ''}단계</span><p>${esc(pj.d)}</p><p class="need">필요: ${items} (단계마다 요구 속도가 올라가요)</p></div></li>`;
+    }).join('') + `</ol>`;
+  }
   openSheet(`<h2>목표</h2><p class="desc">플레이 시간 ${fmtTime(G.playTime)}. 목표는 누적 납품과 함께 <b>분당 납품 속도</b>를 1분 동안 유지해야 달성돼요. 기다리는 것보다 공장을 키우는 만큼 빨리 나아가요.</p>
-    <div class="menu"><button class="act" data-m="toggle-hint">${G.settings.noHint ? '목표 카드에 다음 할 일 보이기' : '목표 카드의 다음 할 일 숨기기'}</button></div><ol class="goals">${list}</ol>`, 'goals');
+    <div class="menu"><button class="act" data-m="toggle-hint">${G.settings.noHint ? '목표 카드에 다음 할 일 보이기' : '목표 카드의 다음 할 일 숨기기'}</button></div><ol class="goals">${list}</ol>${megaHtml}`, 'goals');
 }
 
 function helpSheet() {
@@ -1050,6 +1067,7 @@ function helpSheet() {
     <li><b>전기.</b> <i>발전기</i>는 회전력 8로 전력 40kW를 만듭니다. <i>전선</i>으로 조립기와 전기로에 이어 주세요. 전력이 모자라면 느려집니다.</li>
     <li><b>컨베이어 합치기와 교차.</b> 빈 곳에서 시작해 기존 컨베이어 옆구리까지 끌고 멈추면 합쳐지고, 그대로 가로질러 지나가면 겹친 칸이 <i>교차 컨베이어</i>가 되어 두 줄이 섞이지 않고 지나가요. 기존 컨베이어 위에서 시작해 끌면 그 줄의 방향을 다시 그려요.</li>
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
+    <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
     <li><b>분배 컨베이어와 연료 나눠 쓰기.</b> <i>분배 컨베이어</i>를 기계 줄 옆에 깔면 옆에 닿은 기계와 컨베이어마다 물건을 비율대로 나눠 줘요. 칸을 눌러 비율(0~9)을 바꿀 수 있어요. 나란히 붙은 용광로·증기 엔진·화력 발전기·핵융합로는 연료를 서로 나눠 써서, 한 곳에만 석탄을 넣어도 퍼져요.</li>
     <li><b>연구.</b> 위쪽 <i>연구</i> 버튼에서 창고 재료를 들여 연구하면 채굴·제련·조립 속도, 컨베이어 속도, 발전량 같은 능력이 같은 종류 건물 전체에 올라가요.</li>
@@ -1122,6 +1140,7 @@ function endingSheet() {
     <p class="ek">AUTOFAC · 자동화 완료</p>
     <h2>공장이 스스로 돌아갑니다</h2>
     <p>자동화 코어 ${GOALS[GOALS.length - 1].need.core}개가 본부에 모였습니다. 이제 이 공장은 당신 없이도 굴러갑니다.</p>
+    <p>이제 <b>메가 프로젝트</b>가 열렸어요. 궤도 엘리베이터 → 궤도 링 → 다이슨 스웜을 단계마다 지으면 공장 전체가 조금씩 빨라져요. 목표 카드에서 진행을 볼 수 있어요. 우주 발사대도 열렸어요.</p>
     <dl class="saveinfo">
       <dt>플레이 시간</dt><dd>${fmtTime(G.playTime)}</dd>
       <dt>누적 납품</dt><dd>${total.toLocaleString()}개</dd>

@@ -17,7 +17,7 @@ const DRONE = {
   buffer: 40,       // 보내기·연료 기지가 모아 두는 양
   recvBuffer: 80,
 };
-const BURNERS = new Set(['furnace', 'steam', 'coalgen']);
+const BURNERS = new Set(['furnace', 'steam', 'coalgen', 'turbine']);
 const tileDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function droneCount(b) { return 1 + resLevel('drone'); }
@@ -83,7 +83,7 @@ function dronePortTick(b, dt) {
         if (!job) continue;
         const need = tileDist(b, job) * 2 * DRONE.drain + 5;
         if (d.charge < need) continue;
-        const n = Math.min(DRONE.fuelLoad, 8 - job.fuel);
+        const n = Math.min(DRONE.fuelLoad, (BUILD[job.t].fuelCap || 8) - job.fuel);
         const fromBuf = Math.min(n, b.out.filter(i => i === 'coal').length);
         for (let i = 0; i < fromBuf; i++) b.out.splice(b.out.indexOf('coal'), 1);
         const fromStock = Math.min(n - fromBuf, G.stock.coal || 0);
@@ -101,7 +101,7 @@ function dronePortTick(b, dt) {
           while (d.items.length && t.out.length < DRONE.recvBuffer) t.out.push(d.items.shift());
           if (!d.items.length) { d.st = 'back'; stat('droneTrips'); }
         } else if (b.mode === 'fuel' && t && BURNERS.has(t.t)) {
-          while (d.items.length && t.fuel < 8) { t.fuel++; d.items.shift(); }
+          while (d.items.length && t.fuel < (BUILD[t.t].fuelCap || 8)) { t.fuel++; d.items.shift(); }
           d.st = 'back'; stat('droneTrips');
         } else {
           d.st = 'back';   // 목적지가 사라졌으면 그대로 돌아온다
@@ -122,7 +122,7 @@ function dronePortTick(b, dt) {
 function findFuelJob(b) {
   let best = null, bd = 1e9;
   for (const o of G.list) {
-    if (!BURNERS.has(o.t) || o.fuel >= 4) continue;
+    if (!BURNERS.has(o.t) || o.fuel >= (o.t === 'turbine' ? 16 : 4)) continue;
     if (o._claimed && G.time - o._claimed < 6) continue;
     const dist = tileDist(o, b);
     if (dist > DRONE.fuelRange || dist >= bd) continue;

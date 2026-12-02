@@ -83,6 +83,13 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
       steps.push({ id: g.id, done: G.done.has(g.id), unlocks: g.unlock.every(u => G.unlocked.has(u)) });
     }
     const ending = !!G.flags.endingAt && G.unlocked.has('launchpad');
+    // 메가 프로젝트 1단계
+    const st = megaStage();
+    for (const [k, n] of Object.entries(st.need)) for (let i = 0; i < n; i++) deliver(k);
+    mega().hold = GOAL_HOLD - 0.5;
+    const rates = st.rate; for (const k in rates) G.rate.cur[k] = rates[k] * 2; G.rate.t = 30;
+    megaTick(1);
+    steps.push({ id: 'mega_stage_1', done: mega().done === 1, unlocks: megaMul() > 1 });
     for (const k of REAL_ITEMS) G.stock[k] = 1e6;
     let lp = null;
     for (let y = 4; y < G.H - 4 && !lp; y++) for (let x = 4; x < G.W - 4 && !lp; x++) if (!build('launchpad', x, y, 0)) lp = at(x, y);

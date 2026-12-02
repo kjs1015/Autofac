@@ -215,6 +215,11 @@ const BUILD = {
                 d: '조립기와 같은 레시피를 3배 빠르게 만듭니다. 전력 80kW.' },
   telepad:    { n: '순간이동 패드', cat: 'sf', cost: { graviton_coil: 2, quantum_chip: 4, steel_beam: 20 }, elec: true, use: 30, out: true,
                 d: '보내기 패드에 들어온 물건을 같은 행성의 받기 패드로 곧바로 보냅니다(초당 4개). 받기 패드는 화살표 쪽으로 내보내요. 전력 30kW.' },
+  excavator:  { n: '굴착기', cat: 'prod', size: 3, cost: { steel_beam: 60, gear: 60, circuit: 40, concrete: 40 }, elec: true, use: 150, out: true,
+                d: '3×3 대형 기계. 아래에 걸친 광맥 칸마다 초당 0.5개씩, 최대 4.5개를 한꺼번에 캡니다(유정 제외). 광맥이 섞여 있으면 번갈아 내보내요. 전력 150kW. 누른 칸이 가운데가 돼요.' },
+  turbine:    { n: '대형 증기 터빈', cat: 'elec', size: 3, cost: { steel_beam: 80, motor: 20, concrete: 60, iron_plate: 100 }, elec: true, gen: 400, fuel: 6, fuelCap: 24,
+                fluid: true, drink: 30,
+                d: '3×3 대형 발전기. 석탄과 물(초당 30)을 넣으면 전력 400kW를 냅니다. 물이 모자라면 그만큼 출력이 줄어요. 누른 칸이 가운데가 돼요.' },
   launchpad:  { n: '우주 발사대', cat: 'space', cost: { steel_beam: 100, concrete: 200, adv_circuit: 50 },
                 d: '로켓 부품 50, 로켓 연료 50, 자동화 코어 1을 컨베이어로 넣으면 로켓을 쏠 수 있어요. 첫 발사에 성공하면 붉은 행성으로 갈 수 있습니다.' },
   floor_brick:    { n: '벽돌 바닥', cat: 'deco', cost: { stone: 1 }, line: true, floor: 1, d: '건물 아래에 까는 바닥입니다. 끌어서 칠하세요.' },
@@ -239,6 +244,19 @@ const WORLDS = {
   red:  { n: '붉은 행성', hub: '전초기지' },
 };
 const ROCKET = { rocket_part: 50, rocket_fuel: 50, core: 1 };
+
+// ── 메가 프로젝트 (엔딩 뒤) ──────────────────────────────
+// 단계마다 분당 납품 속도를 60초 유지하고 누적(속도 × 8분)을 채우면 완료. 단계가 오를수록 요구 속도가 커진다.
+// 단계 하나를 마칠 때마다 공장 전체 속도 +2%.
+const MEGA = [
+  { id: 'elevator', n: '궤도 엘리베이터', stages: 4, base: { steel_beam: 40, concrete: 40, graviton_coil: 2 },
+    d: '본부에서 하늘로 뻗는 거대한 승강 기둥입니다.' },
+  { id: 'ring', n: '궤도 링', stages: 5, base: { quantum_chip: 10, energy_cell: 12, robot_arm: 4 },
+    d: '행성을 감싸는 고리 모양 정거장입니다.' },
+  { id: 'dyson', n: '다이슨 스웜', stages: 0, base: { core: 3, graviton_coil: 4, quantum_chip: 12 },
+    d: '별을 둘러싸는 발전 위성 무리입니다. 끝없이 이어지고 단계마다 조금씩 어려워져요.' },
+];
+const MEGA_BONUS = 0.02;
 const UPGRADE_COST = {
   2: { gear: 10, circuit: 5, credit: 5 },
   3: { steel_beam: 10, adv_circuit: 5, credit: 20 },
@@ -254,13 +272,13 @@ const RES_TIER = [
   { cost: { steel_beam: 60, adv_circuit: 30 }, t: 240, req: 'frame' },
 ];
 const RESEARCH = [
-  { id: 'mine',    n: '채굴 기술',   d: '드릴·전기 드릴·레이저 드릴 속도', per: 0.25, levels: 3, types: ['drill', 'edrill', 'laser'] },
+  { id: 'mine',    n: '채굴 기술',   d: '드릴·전기 드릴·레이저 드릴·굴착기 속도', per: 0.25, levels: 3, types: ['drill', 'edrill', 'laser', 'excavator'] },
   { id: 'smelt',   n: '제련 기술',   d: '용광로·전기로·합금로 속도', per: 0.25, levels: 3, types: ['furnace', 'efurnace', 'alloy'] },
   { id: 'process', n: '가공 기술',   d: '분쇄기·압착기·혼합기·결정 공명기 속도', per: 0.25, levels: 3, types: ['crusher', 'press', 'mixer', 'resonator'] },
   { id: 'craft',   n: '조립 기술',   d: '조립기·양자 조립기·셀 충전기·정제소 속도', per: 0.25, levels: 3, types: ['assembler', 'qasm', 'charger', 'refinery'] },
   { id: 'belt',    n: '물류 기술',   d: '모든 컨베이어 속도', per: 0.25, levels: 2, types: [] },
   { id: 'kinetic', n: '동력 기술',   d: '물레바퀴·풍차·증기 엔진 회전력', per: 0.25, levels: 3, types: ['waterwheel', 'windmill', 'steam'] },
-  { id: 'power',   n: '발전 기술',   d: '발전기·화력 발전기·핵융합로 출력', per: 0.25, levels: 3, types: ['dynamo', 'coalgen', 'fusion'] },
+  { id: 'power',   n: '발전 기술',   d: '발전기·화력 발전기·대형 증기 터빈·핵융합로 출력', per: 0.25, levels: 3, types: ['dynamo', 'coalgen', 'turbine', 'fusion'] },
   { id: 'fuel',    n: '연소 기술',   d: '석탄·에너지 셀이 타는 시간', per: 0.25, levels: 2, types: [] },
   { id: 'fluid',   n: '펌프 기술',   d: '펌프·원유 펌프 출력', per: 0.5, levels: 2, types: ['pump', 'pumpjack'] },
   { id: 'drone',   n: '드론 편대',   d: '드론 기지마다 드론 +1대, 드론 속도 +20%', per: 1, levels: 2, types: [] },
@@ -287,9 +305,9 @@ const GOALS = [
   { id: 'precision', t: '정밀 부품', need: { circuit: 160, glass: 120 }, rate: { circuit: 20, glass: 15 },
     unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport', 'accu'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
-  { id: 'steel', t: '강철 시대', need: { steel: 240, steel_beam: 120 }, rate: { steel: 30, steel_beam: 15 }, unlock: ['rail', 'station'],
+  { id: 'steel', t: '강철 시대', need: { steel: 240, steel_beam: 120 }, rate: { steel: 30, steel_beam: 15 }, unlock: ['rail', 'station', 'excavator'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
-  { id: 'motor', t: '모터 라인', need: { motor: 120 }, rate: { motor: 15 }, unlock: ['pumpjack', 'oilpipe', 'refinery'],
+  { id: 'motor', t: '모터 라인', need: { motor: 120 }, rate: { motor: 15 }, unlock: ['pumpjack', 'oilpipe', 'refinery', 'turbine'],
     d: '톱니·회로·구리선을 한 조립기로 모아 모터를 만드세요.' },
   { id: 'frame', t: '강철 골조', need: { steel_beam: 320, circuit: 480 }, rate: { steel_beam: 40, circuit: 60 }, unlock: ['laser', 'resonator'],
     d: '공장을 크게 넓힐 때입니다. 강철 빔과 회로를 대량으로 납품하세요. 달성하면 먼 땅의 에테르 결정을 캘 레이저 드릴이 열려요.' },

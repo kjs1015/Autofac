@@ -218,6 +218,9 @@ const ACHIEVEMENTS = [
   { id: 'crystal_1', n: '빛나는 돌', d: '에테르 결정을 처음 정제했어요', r: 60, f: () => (G.delivered.ether_crystal || 0) >= 1 },
   { id: 'fusion_on', n: '작은 태양', d: '핵융합로를 처음 켰어요', r: 150, f: () => G.list.some(b => b.t === 'fusion' && b.burn > 0) },
   { id: 'teleport_1', n: '순간이동', d: '물건을 순간이동으로 처음 보냈어요', r: 80, f: () => st('teleports') >= 1 },
+  { id: 'mega_1', n: '거대한 첫걸음', d: '메가 프로젝트 1단계를 완성했어요', r: 300, f: () => (mega().done || 0) >= 1 },
+  { id: 'mega_elevator', n: '하늘 계단', d: '궤도 엘리베이터를 완성했어요', r: 800, f: () => megaDoneOf('elevator') >= 4 },
+  { id: 'mega_ring', n: '고리의 행성', d: '궤도 링을 완성했어요', r: 1500, f: () => megaDoneOf('ring') >= 5 },
   { id: 'night_goal', n: '야근', d: '밤에 목표를 달성했어요', r: 30, hidden: true, f: () => st('nightGoal') >= 1 },
   { id: 'rain_wheels', n: '장마 대비', d: '비 오는 날 물레바퀴 10대를 돌렸어요', r: 40, hidden: true,
     f: () => weather().k === 'rain' && G.list.filter(b => b.t === 'waterwheel' && b.water).length >= 10 },
@@ -308,7 +311,55 @@ function resLevel(track) {
 }
 const resMul = track => { const r = RESEARCH.find(x => x.id === track); return 1 + (r ? r.per : 0) * resLevel(track); };
 // 건물 종류별 연구 배율 (예전 개별 업그레이드 자리)
-const lvMul = b => { const r = RES_BY_TYPE[b.t]; return r ? 1 + r.per * resLevel(r.id) : 1; };
+const lvMul = b => { const r = RES_BY_TYPE[b.t]; return (r ? 1 + r.per * resLevel(r.id) : 1) * megaMul(); };
+
+// ── 메가 프로젝트 ────────────────────────────────────────
+function mega() {
+  const e = ex();
+  if (!e.mega || typeof e.mega !== 'object') e.mega = { p: 0, s: 1, done: 0, base: null, hold: 0 };
+  return e.mega;
+}
+const megaActive = () => G.done.has('core');
+const megaMul = () => 1 + MEGA_BONUS * ((G.extra && G.extra.mega && G.extra.mega.done) || 0);
+// 지금 단계: {proj, stage, need, rate}
+function megaStage() {
+  const m = mega(), proj = MEGA[Math.min(m.p, MEGA.length - 1)];
+  const k = m.s, mul = 1 + 0.35 * (k - 1);
+  const rate = {}, need = {};
+  for (const [it, n] of Object.entries(proj.base)) { rate[it] = Math.max(1, Math.round(n * mul)); need[it] = rate[it] * 8; }
+  return { proj, stage: k, rate, need };
+}
+function megaProgress() {
+  const m = mega(), st = megaStage();
+  if (!m.base) m.base = Object.assign({}, G.delivered);
+  return Object.entries(st.need).map(([k, n]) => ({ k, n, have: Math.max(0, Math.min(n, (G.delivered[k] || 0) - (m.base[k] || 0))) }));
+}
+function megaRates() { return Object.entries(megaStage().rate).map(([k, n]) => ({ k, need: n, now: ratePerMin(k, 3) })); }
+function megaTick(dt) {
+  if (!megaActive()) return;
+  const m = mega();
+  const ok = megaRates().every(r => r.now >= r.need);
+  m.hold = ok ? Math.min(GOAL_HOLD, (m.hold || 0) + dt) : 0;
+  if (m.hold < GOAL_HOLD || !megaProgress().every(e => e.have >= e.n)) return;
+  const st = megaStage();
+  m.done++;
+  refund('credit', 2000 * m.done);
+  if (typeof toast === 'function') toast(`메가 프로젝트: ${st.proj.n} ${st.stage}단계 완성! 공장 속도 +${Math.round(MEGA_BONUS * 100)}% · 크레딧 ${2000 * m.done}`, 'good');
+  m.s++;
+  if (st.proj.stages && m.s > st.proj.stages && m.p < MEGA.length - 1) { m.p++; m.s = 1; }
+  m.base = Object.assign({}, G.delivered); m.hold = 0;
+  G.dirty = true;
+}
+// 프로젝트별 완료 단계 수 (그리기용)
+function megaDoneOf(id) {
+  const m = mega(); let left = m.done || 0;
+  for (const p of MEGA) {
+    const n = p.stages ? Math.min(left, p.stages) : left;
+    if (p.id === id) return n;
+    left -= n;
+  }
+  return 0;
+}
 const beltMul = () => resMul('belt');
 const fuelMul = () => resMul('fuel');
 function resNode(track, lvl) {
@@ -441,7 +492,7 @@ function featureTick(dt) {
   researchTick(dt);
   featAcc += dt;
   holdAcc += dt;
-  if (holdAcc >= 1) { goalHoldTick(holdAcc); holdAcc = 0; }
+  if (holdAcc >= 1) { goalHoldTick(holdAcc); megaTick(holdAcc); holdAcc = 0; }
   if (featAcc >= 2) {
     featAcc = 0;
     contractTick();

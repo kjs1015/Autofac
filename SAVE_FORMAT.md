@@ -55,6 +55,7 @@
 | `contracts` | 의뢰 `{slots: [...3], weekly}` |
 | `ruins` | 유적 `[{x, y, k, t, done}]` (처음 불러올 때 시드로 한 번 만들어 저장) |
 | `goalHold` | 지금 목표의 분당 납품 속도를 유지한 시간 `{id, t}` (초) |
+| `mega` | 메가 프로젝트 `{p: 프로젝트 번호, s: 단계, done: 완료한 단계 수, base: 단계 시작 때 누적 납품, hold: 속도 유지 초}` |
 | `research` | 연구 `{done: ["mine_1", ...], cur: {id, t, need} 또는 null, queue: ["smelt_1", ...]}` (갈래id_단계, 예약은 시작할 때 재료를 냄) |
 | `lvReset` | 예전 개별 업그레이드를 되돌렸는지 (행성마다 따로, 한 번만) |
 | `floor` | 바닥 칠 (RLE, 0 없음 · 1 벽돌 · 2 철판 · 3 콘크리트) |

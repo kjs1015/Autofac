@@ -29,7 +29,8 @@ function undoLast() {
       demolish(op.x, op.y);
     } else if (op.op === 'demolish') {
       const [t, x, y, d, st] = op.row;
-      if (at(x, y) || build(t, x, y, d)) { failed++; continue; }
+      const half = ((BUILD[t] && BUILD[t].size) || 1) >> 1;   // 큰 건물은 가운데 칸 기준으로 다시 짓는다
+      if (at(x, y) || build(t, x + half, y + half, d)) { failed++; continue; }
       const b = at(x, y);
       if (st) {
         if (st.rec) b.rec = st.rec;

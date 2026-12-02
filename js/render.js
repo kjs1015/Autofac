@@ -926,6 +926,63 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) statusLight(ctx, b.st);
       break;
     }
+    case 'excavator': {
+      const S = TS * 3;
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 6, 10, S - 8, S - 8, 10); ctx.fill();
+      ctx.fillStyle = '#5a5240'; rr(ctx, 4, 4, S - 8, S - 8, 10); ctx.fill();
+      ctx.strokeStyle = '#2a2418'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#e0b84a'; for (let k = 0; k < 6; k++) { ctx.save(); ctx.translate(10 + k * 18, 8); ctx.rotate(0.6); ctx.fillRect(0, 0, 10, 4); ctx.restore(); }
+      // 회전 버킷 휠
+      const spin = icon ? 0.3 : (b.st === 'work' ? G.time * 1.4 : 0);
+      ctx.save(); ctx.translate(S / 2, S / 2 + 4); ctx.rotate(spin);
+      ctx.strokeStyle = '#3a3428'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(0, 0, 36, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#8a8270'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 36, 0, 7); ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        ctx.save(); ctx.rotate(k * Math.PI / 4);
+        ctx.fillStyle = '#b9b2a0'; ctx.fillRect(-2, -34, 4, 34);
+        ctx.fillStyle = '#d9a441'; rr(ctx, -9, -48, 18, 14, 3); ctx.fill();
+        ctx.fillStyle = '#2a2418'; ctx.fillRect(-6, -46, 12, 5);
+        ctx.restore();
+      }
+      ctx.fillStyle = '#4a4436'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
+      ctx.restore();
+      if (!icon) {
+        ctx.save(); ctx.scale(3, 3); outArrow(ctx, b.dir); ctx.restore();
+        ctx.save(); ctx.translate(4, 4); ctx.scale(1.6, 1.6); statusLight(ctx, b.st); ctx.restore();
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(14, S - 14, S - 28, 5);
+        ctx.fillStyle = PAL.brass; ctx.fillRect(14, S - 14, (S - 28) * Math.min(1, b.p), 5);
+      }
+      break;
+    }
+    case 'turbine': {
+      const S = TS * 3;
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 6, 10, S - 8, S - 8, 12); ctx.fill();
+      ctx.fillStyle = '#4a525a'; rr(ctx, 4, 4, S - 8, S - 8, 12); ctx.fill();
+      ctx.strokeStyle = '#1e2328'; ctx.lineWidth = 3; ctx.stroke();
+      // 보일러 통
+      ctx.fillStyle = '#7a4a36'; rr(ctx, 12, 14, 34, S - 28, 14); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(16, 18, 6, S - 36);
+      const burning = icon || b.burn > 0;
+      ctx.fillStyle = burning ? '#ff9a3c' : '#3a3230'; rr(ctx, 18, S - 34, 22, 14, 4); ctx.fill();
+      // 터빈 하우징과 회전자
+      ctx.fillStyle = '#8a949c'; rr(ctx, 54, 30, 56, 60, 26); ctx.fill();
+      ctx.save(); ctx.translate(82, 60); ctx.rotate(icon ? 0.4 : (b.st === 'work' ? G.time * 8 : 0));
+      ctx.fillStyle = '#d7dde2';
+      for (let k = 0; k < 6; k++) { ctx.rotate(Math.PI / 3); ctx.beginPath(); ctx.ellipse(12, 0, 13, 4, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = PAL.brass; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = PAL.copper; ctx.fillRect(56, 96, 52, 10);
+      ctx.fillStyle = '#4fa3d1'; ctx.beginPath(); ctx.arc(S - 14, 14, 5, 0, 7); ctx.fill();
+      if (!icon && b.burn > 0) {
+        for (let k = 0; k < 4; k++) {
+          const ph = (G.time * 0.6 + k / 4) % 1;
+          ctx.fillStyle = `rgba(225,225,225,${0.45 * (1 - ph)})`;
+          ctx.beginPath(); ctx.arc(29 + ph * 8, 12 - ph * 30, 6 + ph * 10, 0, 7); ctx.fill();
+        }
+      }
+      if (!icon) { ctx.save(); ctx.translate(4, 4); ctx.scale(1.6, 1.6); statusLight(ctx, b.st); ctx.restore(); }
+      break;
+    }
     case 'launchpad': {
       ctx.fillStyle = '#3a3e42'; rr(ctx, 1, 1, 38, 38, 4); ctx.fill();
       ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.strokeRect(4, 4, 32, 32); ctx.setLineDash([]);
@@ -1078,15 +1135,51 @@ function lvPips(ctx, b) {
   for (let k = 0; k < b.lv - 1; k++) { ctx.beginPath(); ctx.arc(31 - k * 5, 9, 2, 0, 7); ctx.fill(); }
 }
 
+// 메가 프로젝트: 본부 주변에 단계만큼 지어진 모습
+function drawMega(ctx) {
+  if (!G.hub || !megaActive() || worldId() !== 'home') return;
+  const cx = (G.hub.x + 1.5) * TS, cy = (G.hub.y + 1.5) * TS, t = G.time;
+  const el = megaDoneOf('elevator'), ring = megaDoneOf('ring'), dy = megaDoneOf('dyson');
+  if (ring) {
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.strokeStyle = 'rgba(160,190,220,0.55)'; ctx.lineWidth = 10;
+    const segs = Math.round(ring / 5 * 24);
+    for (let k = 0; k < segs; k++) {
+      const a0 = k / 24 * Math.PI * 2 + t * 0.05;
+      ctx.beginPath(); ctx.ellipse(0, 0, 260, 110, 0, a0, a0 + Math.PI * 2 / 24 * 0.8); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (el) {
+    const h = 140 * el;
+    const g = ctx.createLinearGradient(cx, cy - h, cx, cy);
+    g.addColorStop(0, 'rgba(242,193,78,0)'); g.addColorStop(1, 'rgba(242,193,78,0.85)');
+    ctx.fillStyle = g; ctx.fillRect(cx - 6, cy - h, 12, h);
+    ctx.fillStyle = '#c9d2da';
+    for (let k = 1; k <= el; k++) { ctx.fillRect(cx - 16, cy - k * 140 + 10, 32, 6); }
+    const car = (t * 0.25) % 1;
+    ctx.fillStyle = '#f2c14e'; ctx.fillRect(cx - 9, cy - h * car - 10, 18, 10);
+  }
+  if (dy) {
+    const n = Math.min(80, dy * 6);
+    for (let k = 0; k < n; k++) {
+      const r = 300 + (k % 5) * 40, a = k * 2.399 + t * (0.15 + (k % 3) * 0.05);
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.45;
+      ctx.fillStyle = k % 2 ? '#f2c14e' : '#9fe0ff';
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
+    }
+  }
+}
+
 // 밤 조명 · 날씨 효과 (화면 좌표)
 let lightCanvas = null;
-const LIGHT = { fusion: 4, laser: 1.5, resonator: 1.8, charger: 1.4, qasm: 1.5, telepad: 2, refinery: 1.8, launchpad: 2.5, droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
+const LIGHT = { turbine: 3, excavator: 3, fusion: 4, laser: 1.5, resonator: 1.8, charger: 1.4, qasm: 1.5, telepad: 2, refinery: 1.8, launchpad: 2.5, droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
 function lightOf(b) {
   const r = LIGHT[b.t];
   if (!r) return 0;
   if (b.t === 'hub' || b.t === 'station' || b.t === 'droneport' || b.t === 'launchpad') return r;
   if (b.t === 'lamp') return b.st === 'work' ? r : 0;
-  if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen' || b.t === 'fusion') return b.burn > 0 ? r : 0;
+  if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen' || b.t === 'fusion' || b.t === 'turbine') return b.burn > 0 ? r : 0;
   if (b.t === 'telepad') return r;
   return b.st === 'work' ? r : 0;
 }
@@ -1324,6 +1417,7 @@ function render(ctx, cam, view, ui) {
     }
   }
 
+  drawMega(ctx);
   drawDrones(ctx, vis);
 
   // 전선 잇기: 시작 전신주의 범위
@@ -1377,13 +1471,13 @@ function render(ctx, cam, view, ui) {
 
   // 미리보기 (마우스 사용 시)
   if (ui.hover && ui.tool && BUILD[ui.tool]) {
-    const { x, y } = ui.hover;
-    const err = canPlace(ui.tool, x, y);
+    const err = canPlace(ui.tool, ui.hover.x, ui.hover.y);
+    const [x, y] = origin(ui.tool, ui.hover.x, ui.hover.y), bs = bsize(ui.tool);
     ctx.save(); ctx.translate(x * TS, y * TS); ctx.globalAlpha = 0.55;
     drawBuilding(ctx, { t: ui.tool, x, y, dir: ui.dir, inv: {}, out: [], st: 'idle', p: 0, rec: 0 }, true);
     ctx.globalAlpha = 1;
     ctx.strokeStyle = err ? PAL.red : PAL.ok; ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, TS - 2, TS - 2);
+    ctx.strokeRect(1, 1, TS * bs - 2, TS * bs - 2);
     ctx.restore();
   }
   if (ui.hover && ui.tool === 'del') {
@@ -1405,10 +1499,10 @@ function render(ctx, cam, view, ui) {
 
 // 툴바 아이콘
 function drawIcon(canvas, type) {
-  const dpr = window.devicePixelRatio || 1, S = 44;
+  const dpr = window.devicePixelRatio || 1, S = 44, big = (BUILD[type] && BUILD[type].size) || 1;
   canvas.width = S * dpr; canvas.height = S * dpr;
   const c = canvas.getContext('2d');
-  c.setTransform(dpr * S / TS, 0, 0, dpr * S / TS, 0, 0);
+  c.setTransform(dpr * S / (TS * big), 0, 0, dpr * S / (TS * big), 0, 0);
   drawBuilding(c, { t: type, x: 0, y: 0, dir: 0, inv: {}, out: [], st: 'work', p: 0, rec: 0, water: true }, true);
 }
 
