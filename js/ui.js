@@ -671,6 +671,10 @@ function renderInspect() {
         <div class="row tight">${b.launch ? '<button class="act" disabled>발사 중…</button>' : `<button class="act ${rocketReady(b) ? 'go' : ''}" data-act="launch" ${rocketReady(b) ? '' : 'aria-disabled="true"'}>${rocketReady(b) ? '발사' : '재료를 다 넣으면 발사할 수 있어요'}</button>`}</div>`;
       if (canTravel()) h += travelButtons();
     }
+    if ((b.t === 'belt' || b.t === 'fastbelt') && b.item && b.p >= 1) {
+      const nb = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+      if (nb && !LOGI_T.has(nb.t) && handlesItems(nb) && !usesItem(nb, b.item)) h += `<p class="kv"><em>앞의 ${esc(BUILD[nb.t].n)}이(가) ${esc(itemName(b.item))}을(를) 받지 않아서 막혔어요. 이 칸을 철거하거나 선별기로 나눠 주세요.</em></p>`;
+    }
     if (b.sh != null) h += `<p class="kv">아래에 <b>${b.sh ? '세로' : '가로'}</b> 축이 지나가요. 철거하면 축도 함께 철거돼요.</p>`;
     if (b.t === 'manifold') {
       const g = b.mg;
@@ -849,6 +853,14 @@ function computeAlerts() {
     add(`${b.t}:${b.st}`, `${BUILD[b.t].n} · ${txt}`, b);
   }
   for (const n of G.kin) if (!n.ok && n.load > 0 && n.cap > 0) add('overload', '회전력 과부하', n.m.find(b => BUILD[b.t].load) || n.m[0]);
+  // 앞의 기계가 받지 않는 물건 때문에 막힌 컨베이어
+  for (const b of G.list) {
+    if (!(b.t === 'belt' || b.t === 'fastbelt') || !b.item || b.p < 1) { b._jam = 0; continue; }
+    const nb = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+    const wrong = nb && !LOGI_T.has(nb.t) && handlesItems(nb) && !usesItem(nb, b.item);
+    b._jam = wrong ? (b._jam || 0) + 1 : 0;
+    if (b._jam >= 3) add('wrongitem', '컨베이어 막힘 · 앞 기계가 받지 않는 물건', b);
+  }
   for (const n of G.elec) if (n.use > 0 && n.ratio < 1 && n.gen > 0) add('lowpower', '전력 부족 · 기계가 느려짐', n.m.find(b => BUILD[b.t].use) || n.m[0]);
   for (const b of G.list) if (b.t === 'launchpad' && rocketReady(b) && !b.launch) add('launch', '로켓 발사 준비 완료', b, 'good');
   const rc = readyContracts();

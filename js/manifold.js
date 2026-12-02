@@ -71,7 +71,20 @@ function manifoldTick(b, dt) {
   const g = b.mg;
   if (!g) return;
   if (b.tg == null || b.tg < 0 || !g.outs[b.tg] || g.outs[b.tg].i < b.mi) b.tg = pickOutlet(g, b.item, b.mi);
-  if (b.tg < 0) return;                              // 받을 곳이 없으면 기다린다
+  if (b.tg < 0) {
+    // 어떤 출구도 영영 받지 않는 물건이면 줄을 막지 않도록 줄 끝으로 흘려보낸다
+    if (!g.outs.some(o => { const tt = g.tiles[o.i]; const nb = at(tt.x + DIRS[o.d][0], tt.y + DIRS[o.d][1]); return nb && (LOGI_T.has(nb.t) || usesItem(nb, b.item)); })) {
+      const last = g.tiles[g.tiles.length - 1];
+      if (b === last) {
+        const nb = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+        if (nb && insert(nb, b.item, b.dir)) { b.item = null; b.p = 0; }
+      } else {
+        const next = g.tiles[b.mi + 1];
+        if (next && !next.item) { next.item = b.item; next.p = 0; next.from = b.dir; next.tg = -1; b.item = null; b.p = 0; }
+      }
+    }
+    return;                                          // 받을 곳이 없으면 기다린다
+  }
   const o = g.outs[b.tg];
   if (o.i === b.mi) {
     const nb = at(b.x + DIRS[o.d][0], b.y + DIRS[o.d][1]);

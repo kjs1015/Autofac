@@ -168,7 +168,7 @@ function loadBuildingRows(rows) {
         b.p = Math.min(1, +st.cur.p || 0);
       } else if (!b.item && st.p) b.p = Math.min(1, +st.p || 0);
       if (st.lv) b.lv = Math.max(1, Math.min(3, st.lv | 0));
-      if ((st.sh === 0 || st.sh === 1) && isBeltT(b.t)) b.sh = st.sh;
+      if ((st.sh === 0 || st.sh === 1) && SHAFT_HOST.has(b.t)) b.sh = st.sh;
       if (typeof st.lk === 'string' && b.t === 'chaindrive') b.lk = st.lk;
       if ((st.ro === 'in' || st.ro === 'out') && b.t === 'ubelt') b.ro = st.ro;
       if (st.cb && !BUILD[b.t].elec) b.cb = true;

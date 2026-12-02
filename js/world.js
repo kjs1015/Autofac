@@ -264,8 +264,8 @@ function canStack(t, old) {
   if (!old) return false;
   if (t === 'cable') return !BUILD[old.t].elec && !old.cb && old.t !== 'hub';          // 건물 아래로 전선
   if (old.t === 'cable' && t !== 'cable' && !BUILD[t].floor && t !== 'shaft') return true; // 전선 위에 건물
-  if (t === 'shaft' && isBeltT(old.t) && old.sh == null) return true;
-  if (isBeltT(t) && old.t === 'shaft') return true;
+  if (t === 'shaft' && SHAFT_HOST.has(old.t) && old.sh == null) return true;
+  if (SHAFT_HOST.has(t) && old.t === 'shaft') return true;
   return false;
 }
 
@@ -328,7 +328,7 @@ function build(t, x, y, dir) {
     demolish(x, y);
     const e2 = build(t, x, y, dir);
     const nb = at(x, y);
-    if (keepSh != null) { if (!e2 && nb && isBeltT(nb.t)) nb.sh = keepSh; else refund('iron_ingot', BUILD.shaft.cost.iron_ingot); }
+    if (keepSh != null) { if (!e2 && nb && SHAFT_HOST.has(nb.t)) nb.sh = keepSh; else refund('iron_ingot', BUILD.shaft.cost.iron_ingot); }
     if (!e2 && keep && nb && t === 'crossbelt') nb[(keep.from & 1) ? 'xv' : 'xh'] = { it: keep.item, d: old.dir, p: keep.p };
     else if (!e2 && keep && nb) Object.assign(nb, keep);
     else if (keep) refund(keep.item, 1);
@@ -404,11 +404,13 @@ function demolish(x, y) {
 // ── 동력망 계산 ──────────────────────────────────────────
 // 컨베이어 아래에 축이 깔린 칸(b.sh = 축 방향 0 가로 · 1 세로)도 축처럼 회전력을 전한다
 const isBeltT = t => t === 'belt' || t === 'fastbelt';
-const kinCapable = b => !!BUILD[b.t].kin || (b.sh != null && isBeltT(b.t));
+// 아래로 축을 품을 수 있는 컨베이어 종류
+const SHAFT_HOST = new Set(['belt', 'fastbelt', 'crossbelt', 'manifold']);
+const kinCapable = b => !!BUILD[b.t].kin || (b.sh != null && SHAFT_HOST.has(b.t));
 function kinSide(b, d) {
   if (!kinCapable(b)) return false;
   if (b.t === 'shaft') return (d & 1) === (b.dir & 1);
-  if (b.sh != null && isBeltT(b.t)) return (d & 1) === (b.sh & 1);
+  if (b.sh != null && SHAFT_HOST.has(b.t)) return (d & 1) === (b.sh & 1);
   return true;
 }
 const CHAIN_RANGE = 12, POLE_MACHINE = 4.5, WIRE_RANGE = 16;
@@ -822,9 +824,16 @@ function pushOut(b, item) {
     if (!t) return false;
     if (LOGI_T.has(t.t)) return insert(t, item, b.dir);           // 물류 블럭: 넣거나 기다림
     if (usesItem(t, item)) return insert(t, item, b.dir);         // 재료로 쓰는 기계: 넣거나 기다림
-    // 그 밖의 블럭(다른 레시피 기계·축·전선·장식 등)은 넘어간다
+    if (t.t === b.t) continue;                                    // 같은 기계 줄은 넘어간다
+    if (handlesItems(t)) return false;                            // 다른 기계는 넘지 않고 기다린다(엉뚱한 라인으로 튀지 않게)
+    // 물건을 다루지 않는 블럭(축·전선·전신주·파이프·장식 등)은 넘어간다
   }
   return false;
+}
+// 물건을 받거나 내보내는 건물인지 (넘어가면 안 되는 기계)
+function handlesItems(t) {
+  const def = BUILD[t.t];
+  return !!(def.recipes || def.fuel || def.store || def.out || LOGI_T.has(t.t) || t.t === 'launchpad');
 }
 
 function deliver(item) {

@@ -111,6 +111,40 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('붉은 행성 도착', flow.onRed);
   check('고향 행성으로 돌아오면 공장 그대로', flow.back);
 
+  // 3-1) 고친 버그가 다시 생기지 않는지
+  const bugs = await page.evaluate(() => {
+    newGame(4242, 0);
+    for (const k of REAL_ITEMS) G.stock[k] = 1e6; G.unlocked = new Set(Object.keys(BUILD));
+    const X = 20, Y = 20;
+    for (let y = Y - 3; y < Y + 16; y++) for (let x = X - 3; x < X + 22; x++) { const i = idx(x, y); G.terrain[i] = 0; G.ore[i] = 0; if (G.grid[i] && G.grid[i].t !== 'hub') demolish(x, y); }
+    ruins().forEach(r => { if (r.x >= X - 3 && r.x < X + 22 && r.y >= Y - 3 && r.y < Y + 16) r.x = 0; }); indexRuins();
+    // 출력이 다른 기계를 넘어 엉뚱한 라인으로 튀지 않음
+    build('crusher', X + 1, Y, 0); at(X + 1, Y).inv = { iron_ore: 4 };
+    ['windmill', 'windmill', 'windmill', 'windmill'].forEach((t, i) => build(t, [X + 1, X, X + 2, X + 1][i], [Y + 1, Y + 1, Y + 1, Y - 1][i], 0));
+    build('press', X + 2, Y, 0);
+    build('belt', X + 3, Y - 1, 1); build('belt', X + 3, Y, 1); build('belt', X + 3, Y + 1, 1);
+    build('assembler', X + 3, Y + 2, 1);
+    // 교차 컨베이어로 바뀌어도 아래 축 유지
+    build('windmill', X, Y + 8, 0); build('shaft', X + 1, Y + 8, 0); build('shaft', X + 2, Y + 8, 0); build('belt', X + 2, Y + 8, 1);
+    build('shaft', X + 3, Y + 8, 0); build('crusher', X + 4, Y + 8, 0);
+    build('crossbelt', X + 2, Y + 8, 1);
+    // 분배 컨베이어: 어느 출구도 받지 않는 물건은 줄 끝으로
+    build('belt', X + 9, Y + 12, 0); build('manifold', X + 10, Y + 12, 0); build('manifold', X + 11, Y + 12, 0);
+    build('furnace', X + 10, Y + 13, 1); build('belt', X + 12, Y + 12, 0); build('chest', X + 13, Y + 12, 0);
+    at(X + 10, Y + 12).item = 'gear'; at(X + 10, Y + 12).p = 1; at(X + 10, Y + 12).tg = -1;
+    G.dirty = true;
+    for (let i = 0; i < 200; i++) tick(0.05);
+    const line = [at(X + 3, Y - 1).item, at(X + 3, Y).item, at(X + 3, Y + 1).item];
+    return {
+      noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
+      shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
+      manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
+    };
+  });
+  check('버그: 출력이 엉뚱한 라인으로 튀지 않음', bugs.noJump);
+  check('버그: 교차 컨베이어로 바뀌어도 아래 축 유지', bugs.shaftKept);
+  check('버그: 분배 컨베이어가 못 받는 물건으로 막히지 않음', bugs.manifoldFlush);
+
   // 4) 저장
   const save = await page.evaluate(async () => {
     for (let i = 0; i < 100; i++) tick(0.05);

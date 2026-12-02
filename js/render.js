@@ -298,6 +298,7 @@ function drawBuilding(ctx, b, icon) {
         }
         ctx.textAlign = 'left';
       }
+      if (b.sh != null) drawUnderShaft(ctx, b.sh, steelC, ang);
       break;
     }
     case 'ubelt': {
@@ -366,6 +367,7 @@ function drawBuilding(ctx, b, icon) {
         ctx.stroke();
         ctx.restore();
       }
+      if (b.sh != null) drawUnderShaft(ctx, b.sh, steelC, ang);
       break;
     }
     case 'belt': case 'fastbelt': {
@@ -1244,6 +1246,17 @@ function drawAtmosphere(ctx, view, cam, vis) {
   } else if (wx === 'drought') {
     ctx.fillStyle = 'rgba(230,170,70,0.10)'; ctx.fillRect(0, 0, w, h);
   }
+}
+
+// 컨베이어 아래를 지나는 축 (얇게 겹쳐 그림)
+function drawUnderShaft(ctx, axis, col, ang) {
+  ctx.save(); ctx.translate(20, 20); ctx.rotate(axis * Math.PI / 2);
+  ctx.fillStyle = 'rgba(30,36,40,0.55)'; ctx.fillRect(-20, -4, 40, 8);
+  ctx.fillStyle = col; ctx.globalAlpha = 0.8; ctx.fillRect(-20, -3, 40, 6); ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(30,40,45,0.6)';
+  const ph = (ang * 1.6) % 1;
+  for (let k = 0; k < 3; k++) ctx.fillRect(-20, -3 + ((k / 3 + ph) % 1) * 6, 40, 1.2);
+  ctx.restore();
 }
 
 // 컨베이어·분배기 위의 아이템 위치

@@ -53,7 +53,7 @@ function undoLast() {
       if (b && b.sh != null) { b.sh = null; for (const k in BUILD.shaft.cost) refund(k, BUILD.shaft.cost[k]); }
     } else if (op.op === 'beltOnShaft') {
       const b = at(op.x, op.y);
-      if (b && isBeltT(b.t)) {
+      if (b && SHAFT_HOST.has(b.t)) {
         if (b.item) refund(b.item, 1);
         for (const k in BUILD[b.t].cost) refund(k, BUILD[b.t].cost[k]);
         G.grid[idx(op.x, op.y)] = null; G.list.splice(G.list.indexOf(b), 1);
