@@ -258,7 +258,8 @@ function canPlace(t, x, y) {
 }
 
 // 그 자리 건물을 철거하지 않고 바로 바꿀 수 있는 조합 (새 건물 → 바꿀 수 있는 기존 건물)
-const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt'], belt: ['fastbelt'], crossbelt: ['belt', 'fastbelt'] };
+const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt', 'ultrabelt'], belt: ['fastbelt', 'ultrabelt'],
+  ultrabelt: ['belt', 'fastbelt'], crossbelt: ['belt', 'fastbelt', 'ultrabelt'] };
 function canReplace(t, old) { return !!(old && REPLACE[t] && REPLACE[t].includes(old.t)); }
 // 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있다
 function canStack(t, old) {
@@ -404,9 +405,9 @@ function demolish(x, y) {
 
 // ── 동력망 계산 ──────────────────────────────────────────
 // 컨베이어 아래에 축이 깔린 칸(b.sh = 축 방향 0 가로 · 1 세로)도 축처럼 회전력을 전한다
-const isBeltT = t => t === 'belt' || t === 'fastbelt';
+const isBeltT = t => t === 'belt' || t === 'fastbelt' || t === 'ultrabelt';
 // 아래로 축을 품을 수 있는 컨베이어 종류
-const SHAFT_HOST = new Set(['belt', 'fastbelt', 'crossbelt', 'manifold']);
+const SHAFT_HOST = new Set(['belt', 'fastbelt', 'ultrabelt', 'crossbelt', 'manifold']);
 const kinCapable = b => !!BUILD[b.t].kin || (b.sh != null && SHAFT_HOST.has(b.t));
 function kinSide(b, d) {
   if (!kinCapable(b)) return false;
@@ -536,6 +537,27 @@ function hubOutTick(b, dt) {
   if (insert(front, b.fi, b.dir)) {
     b.p -= 1;
     G.stock[b.fi]--;
+    const e = G.extra || (G.extra = {});
+    if (!e.withdrawn) e.withdrawn = {};
+    e.withdrawn[b.fi] = (e.withdrawn[b.fi] || 0) + 1;
+    b.st = 'work';
+  } else b.st = 'full';
+}
+
+// ── 원격 창고 단말기 ─────────────────────────────────────
+// mode 'in'(기본): 받은 물건을 창고로 / 'out': 고른 물건을 창고에서 꺼내 화살표 쪽으로
+function terminalTick(b, dt) {
+  const power = elecRatio(b);
+  if (power <= 0) { b.st = 'nopower'; return; }
+  if (b.mode !== 'out') { b.st = 'work'; return; }
+  const front = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+  if (!b.fi) { b.st = 'idle'; return; }
+  if (!front || front.t === 'hub' || front.t === 'terminal') { b.st = 'full'; return; }
+  if ((G.stock[b.fi] || 0) <= (b.kp || 0)) { b.st = 'idle'; return; }
+  b.p = Math.min(2, (b.p || 0) + dt * 8 * power);
+  if (b.p < 1) { b.st = 'work'; return; }
+  if (insert(front, b.fi, b.dir)) {
+    b.p -= 1; G.stock[b.fi]--;
     const e = G.extra || (G.extra = {});
     if (!e.withdrawn) e.withdrawn = {};
     e.withdrawn[b.fi] = (e.withdrawn[b.fi] || 0) + 1;
@@ -791,7 +813,10 @@ function acceptsItem(b, item) {
 // fromDir: 물건이 이동하는 방향 (보내는 쪽 → 받는 쪽)
 function insert(t, item, fromDir) {
   switch (t.t) {
-    case 'belt': case 'fastbelt':
+    case 'terminal':
+      if (t.mode === 'out' || elecRatio(t) <= 0) return false;
+      deliver(item); stat('terminal'); return true;
+    case 'belt': case 'fastbelt': case 'ultrabelt':
       if (t.item || t.dir === opp(fromDir)) return false;
       t.item = item; t.p = 0; t.from = fromDir; return true;
     case 'manifold':
@@ -824,7 +849,7 @@ function insert(t, item, fromDir) {
 // 같은 종류의 기계가 나란히 붙어 있으면 그 기계들을 통과해서 너머로 내보낸다
 const PASS_THROUGH = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'alloy', 'assembler', 'refinery', 'mixer']);
 // 물건을 받아 옮기는 물류 블럭: 앞에 있으면 꽉 찼어도 넘지 않고 기다린다
-const LOGI_T = new Set(['belt', 'fastbelt', 'crossbelt', 'ubelt', 'manifold', 'splitter', 'filter', 'chest', 'hub',
+const LOGI_T = new Set(['belt', 'fastbelt', 'ultrabelt', 'terminal', 'crossbelt', 'ubelt', 'manifold', 'splitter', 'filter', 'chest', 'hub',
   'station', 'droneport', 'telepad']);
 // 이 건물이 (지금은 꽉 찼더라도) 이 물건을 받는 건물인지
 function usesItem(t, item) {
@@ -1039,7 +1064,7 @@ function tick(dt) {
 
   for (const b of G.list) {
     switch (b.t) {
-      case 'belt': case 'fastbelt':
+      case 'belt': case 'fastbelt': case 'ultrabelt':
         if (b.item) {
           b.p += dt * BUILD[b.t].speed * beltMul();
           if (b.p >= 1) {
@@ -1086,6 +1111,7 @@ function tick(dt) {
       case 'fusion': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'telepad': telepadTick(b, dt); break;
       case 'hubout': hubOutTick(b, dt); break;
+      case 'terminal': terminalTick(b, dt); break;
       case 'excavator': excavatorTick(b, dt); break;
       case 'turbine': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); if (b.st === 'work' && waterRatio(b) <= 0) b.st = 'nopower'; break; }
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;

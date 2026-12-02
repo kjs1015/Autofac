@@ -370,15 +370,15 @@ function drawBuilding(ctx, b, icon) {
       if (b.sh != null) drawUnderShaft(ctx, b.sh, steelC, ang);
       break;
     }
-    case 'belt': case 'fastbelt': {
-      const fast = b.t === 'fastbelt';
+    case 'belt': case 'fastbelt': case 'ultrabelt': {
+      const fast = b.t === 'fastbelt', ultra = b.t === 'ultrabelt';
       ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
       ctx.fillStyle = PAL.belt; ctx.fillRect(-20, -15, 40, 30);
-      ctx.fillStyle = fast ? '#a07a2c' : PAL.beltEdge;
+      ctx.fillStyle = ultra ? '#3f9fb8' : fast ? '#a07a2c' : PAL.beltEdge;
       ctx.fillRect(-20, -16, 40, 3); ctx.fillRect(-20, 13, 40, 3);
       const off = (t * BUILD[b.t].speed) % 1;
       ctx.beginPath(); ctx.rect(-20, -13, 40, 26); ctx.clip();
-      ctx.strokeStyle = fast ? '#6d5a35' : PAL.beltMark; ctx.lineWidth = 3;
+      ctx.strokeStyle = ultra ? '#2f6a7a' : fast ? '#6d5a35' : PAL.beltMark; ctx.lineWidth = 3;
       ctx.beginPath();
       for (let k = -1; k < 3; k++) {
         const x = -20 + (k + off) * 13.4;
@@ -928,6 +928,18 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) statusLight(ctx, b.st);
       break;
     }
+    case 'terminal': {
+      casing(ctx, b.mode === 'out' ? '#3a4a5a' : '#3a5a48', '#172029');
+      ctx.fillStyle = '#0f1a20'; rr(ctx, 8, 8, 24, 18, 3); ctx.fill();
+      const on = icon || b.st !== 'nopower';
+      ctx.fillStyle = on ? (b.mode === 'out' ? '#6fb3d9' : '#7cc17f') : '#3a4448';
+      ctx.fillRect(10, 10, 20, 2); ctx.fillRect(10, 14, 14, 2); ctx.fillRect(10, 18, 17, 2);
+      if (!icon && b.mode === 'out' && b.fi) drawItem(ctx, b.fi, 20, 31, 0.55);
+      else { ctx.fillStyle = PAL.brass; ctx.font = '700 8px "IBM Plex Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(b.mode === 'out' ? '꺼냄' : '납품', 20, 34); ctx.textAlign = 'left'; }
+      if (!icon && b.mode === 'out') outArrow(ctx, b.dir);
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
     case 'hubout': {
       casing(ctx, '#4a4128', '#221d10');
       ctx.strokeStyle = PAL.brass; ctx.lineWidth = 2; rr(ctx, 6, 6, 28, 28, 5); ctx.stroke();
@@ -1067,7 +1079,7 @@ function drawFloor(ctx, v, px, py) {
 const LOD_Z = 0.6;
 const LOD_CAT = { logi: '#7a6a48', kin: '#8c7d5c', prod: '#5d7184', elec: '#4f6f8f', fluid: '#3f7184', rail: '#6a5a4a',
   drone: '#3f6070', oil: '#5a4a3a', sf: '#6a55a0', space: '#7a7f86', deco: '#4f7a45' };
-const LOD_LINE = { belt: '#5e6a72', fastbelt: '#a07a2c', crossbelt: '#5e6a72', ubelt: '#5e6a72', manifold: '#7d6aa8',
+const LOD_LINE = { belt: '#5e6a72', fastbelt: '#a07a2c', ultrabelt: '#3f9fb8', crossbelt: '#5e6a72', ubelt: '#5e6a72', manifold: '#7d6aa8',
   shaft: '#9aa8b1', cable: '#cf743c', pipe: '#4f8fb0', oilpipe: '#8a6a30', rail: '#9a8a7a' };
 function lodColor(b) {
   if (b.t === 'hub') return '#d9a441';
@@ -1282,7 +1294,7 @@ function itemPos(b) {
 }
 
 const ROUTERS = new Set(['splitter', 'filter']);
-const GROUND_TYPES = new Set(['belt', 'fastbelt', 'crossbelt', 'ubelt', 'manifold', 'shaft', 'cable', 'pipe', 'rail']);
+const GROUND_TYPES = new Set(['belt', 'fastbelt', 'ultrabelt', 'crossbelt', 'ubelt', 'manifold', 'shaft', 'cable', 'pipe', 'rail']);
 
 function render(ctx, cam, view, ui) {
   const { w, h, dpr } = view;
@@ -1343,7 +1355,7 @@ function render(ctx, cam, view, ui) {
         if (b.ro === 'out' ? b.p > 0.45 : b.p < 0.55) { const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1); }
       } else if (pass === 1 && b.t === 'crossbelt') {
         for (const l of [b.xh, b.xv]) if (l) drawItem(ctx, l.it, b.x * TS + 20 + DIRS[l.d][0] * (l.p - 0.5) * 40, b.y * TS + 20 + DIRS[l.d][1] * (l.p - 0.5) * 40, 0.9);
-      } else if (pass === 1 && (b.t === 'belt' || b.t === 'fastbelt') && b.item) {
+      } else if (pass === 1 && isBeltT(b.t) && b.item) {
         const [ix, iy] = itemPos(b); drawItem(ctx, b.item, ix, iy, 1);
       } else if (pass === 2 && !ground) {
         ctx.save(); ctx.translate(b.x * TS, b.y * TS); drawBuilding(ctx, b, false); lvPips(ctx, b); ctx.restore();

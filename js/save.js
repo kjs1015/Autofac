@@ -73,6 +73,7 @@ function encodeBuilding(b) {
     if (b.xv) s.xl.v = { it: b.xv.it, d: b.xv.d, p: r3(b.xv.p) };
   }
   if (b.t === 'telepad') { s.mode = b.mode; if (b.tgt) s.tgt = b.tgt; }
+  if (b.t === 'terminal' && b.mode === 'out') s.mode = 'out';
   if (b.t === 'droneport') {
     s.mode = b.mode;
     if (b.tgt) s.tgt = b.tgt;
@@ -187,6 +188,7 @@ function loadBuildingRows(rows) {
       if (b.t === 'station' && (st.mode === 'load' || st.mode === 'unload')) b.mode = st.mode;
       if (b.t === 'droneport' && ['send', 'recv', 'fuel'].includes(st.mode)) b.mode = st.mode;
       if (b.t === 'telepad' && ['send', 'recv'].includes(st.mode)) b.mode = st.mode;
+      if (b.t === 'terminal' && st.mode === 'out') b.mode = 'out';
       if (typeof st.tgt === 'string') b.tgt = st.tgt;
       if (Array.isArray(st.drones)) {
         b.drones = st.drones.filter(isObj).map(d => ({

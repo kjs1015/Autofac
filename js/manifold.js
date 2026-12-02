@@ -7,7 +7,8 @@
 function canTake(t, item, fromDir) {
   if (!t) return false;
   switch (t.t) {
-    case 'belt': case 'fastbelt': case 'ubelt':
+    case 'terminal': return t.mode !== 'out' && elecRatio(t) > 0;
+    case 'belt': case 'fastbelt': case 'ultrabelt': case 'ubelt':
       if (t.t === 'ubelt' && t.ro === 'out') return false;
       return !t.item && t.dir !== opp(fromDir);
     case 'splitter': case 'filter': return !t.item;
