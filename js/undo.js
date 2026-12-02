@@ -35,6 +35,7 @@ function undoLast() {
       if (st) {
         if (st.rec) b.rec = st.rec;
         if (st.fi) b.fi = st.fi;
+        if (st.kp) b.kp = st.kp;
         if (st.mode) b.mode = st.mode;
         if (st.tgt) b.tgt = st.tgt;
         if (st.lk) b.lk = st.lk;

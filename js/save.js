@@ -54,6 +54,7 @@ function encodeBuilding(b) {
   if (b.burn) s.bu = r3(b.burn);
   if (b.rec) s.rec = b.rec;
   if (b.fi) s.fi = b.fi;
+  if (b.kp) s.kp = b.kp;
   if (b.rr) s.rr = b.rr & 1023;
   if (b.cur) s.cur = { in: b.cur.in, out: b.cur.out, t: b.cur.t, p: r3(b.p) };
   if ((b.t === 'drill' || b.t === 'edrill') && b.p) s.p = r3(b.p);
@@ -162,6 +163,7 @@ function loadBuildingRows(rows) {
       b.burn = Math.max(0, +st.bu || 0);
       if (typeof st.rec === 'string') b.rec = st.rec;
       if (typeof st.fi === 'string') b.fi = st.fi;
+      if (+st.kp > 0) b.kp = Math.min(1e6, +st.kp | 0);
       b.rr = st.rr | 0;
       if (isObj(st.cur) && isObj(st.cur.in) && isObj(st.cur.out) && +st.cur.t > 0) {
         b.cur = { in: cleanCounts(st.cur.in), out: cleanCounts(st.cur.out), t: +st.cur.t };

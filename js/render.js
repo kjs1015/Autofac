@@ -928,6 +928,15 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) statusLight(ctx, b.st);
       break;
     }
+    case 'hubout': {
+      casing(ctx, '#4a4128', '#221d10');
+      ctx.strokeStyle = PAL.brass; ctx.lineWidth = 2; rr(ctx, 6, 6, 28, 28, 5); ctx.stroke();
+      if (!icon && b.fi) drawItem(ctx, b.fi, 20, 20, 0.85);
+      else { ctx.fillStyle = PAL.brass; ctx.font = '700 9px "IBM Plex Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('창고', 20, 24); ctx.textAlign = 'left'; }
+      outArrow(ctx, b.dir);
+      if (!icon) statusLight(ctx, b.st);
+      break;
+    }
     case 'excavator': {
       const S = TS * 3;
       ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 6, 10, S - 8, S - 8, 10); ctx.fill();

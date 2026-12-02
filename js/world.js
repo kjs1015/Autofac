@@ -250,6 +250,7 @@ function canPlace(t, x, y) {
     return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : G.ore[i] === CRYSTAL ? '에테르 결정은 레이저 드릴로만 캘 수 있어요' : '드릴은 광맥 위에 놓아야 해요';
   if (t === 'laser' && (!G.ore[i] || G.ore[i] === OIL)) return G.ore[i] === OIL ? '유정에는 원유 펌프를 놓아야 해요' : '레이저 드릴은 광맥 위에 놓아야 해요';
   if (t === 'pumpjack' && G.ore[i] !== OIL) return '원유 펌프는 유정 위에 놓아야 해요';
+  if (t === 'hubout' && !DIRS.some(([dx, dy]) => { const o = at(x + dx, y + dy); return o && o.t === 'hub'; })) return '본부 출구는 본부 바로 옆에 놓아야 해요';
   if ((t === 'waterwheel' || t === 'pump') && !nearWater(x, y)) return `${BUILD[t].n}는 물 바로 옆에 놓아야 해요`;
   const c = BUILD[t].cost;
   for (const k in c) if ((G.stock[k] || 0) < c[k]) return `재료 부족: ${itemName(k)} ${c[k]}개 필요`;
@@ -521,6 +522,25 @@ function flood(start, key, nets, side, extra, links) {
     const more = links && links.get(b);
     if (more) for (const nb of more) if (nb[key] < 0) { nb[key] = id; stack.push(nb); }
   }
+}
+
+// ── 본부 출구: 창고 물건을 컨베이어로 꺼낸다 ────────────
+function hubOutTick(b, dt) {
+  const front = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+  if (!b.fi) { b.st = 'idle'; return; }
+  if (!front || front.t === 'hub') { b.st = 'full'; return; }   // 앞이 비었거나 본부를 향하면 내보내지 않는다
+  const keep = b.kp || 0;
+  if ((G.stock[b.fi] || 0) <= keep) { b.st = 'idle'; return; }
+  b.p = Math.min(2, (b.p || 0) + dt * 2 * beltMul());
+  if (b.p < 1) { b.st = 'work'; return; }
+  if (insert(front, b.fi, b.dir)) {
+    b.p -= 1;
+    G.stock[b.fi]--;
+    const e = G.extra || (G.extra = {});
+    if (!e.withdrawn) e.withdrawn = {};
+    e.withdrawn[b.fi] = (e.withdrawn[b.fi] || 0) + 1;
+    b.st = 'work';
+  } else b.st = 'full';
 }
 
 // ── 굴착기 ───────────────────────────────────────────────
@@ -838,6 +858,9 @@ function handlesItems(t) {
 
 function deliver(item) {
   G.stock[item] = (G.stock[item] || 0) + 1;
+  // 본부 출구로 꺼낸 물건이 돌아온 것이면 납품으로 세지 않는다
+  const wd = G.extra && G.extra.withdrawn;
+  if (wd && wd[item] > 0) { wd[item]--; return; }
   G.delivered[item] = (G.delivered[item] || 0) + 1;
   G.rate.cur[item] = (G.rate.cur[item] || 0) + 1;
   checkGoal();
@@ -1062,6 +1085,7 @@ function tick(dt) {
       case 'resonator': case 'charger': case 'qasm': machineTick(b, dt, elecRatio(b)); break;
       case 'fusion': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }
       case 'telepad': telepadTick(b, dt); break;
+      case 'hubout': hubOutTick(b, dt); break;
       case 'excavator': excavatorTick(b, dt); break;
       case 'turbine': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); if (b.st === 'work' && waterRatio(b) <= 0) b.st = 'nopower'; break; }
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;

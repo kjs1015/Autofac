@@ -592,7 +592,7 @@ const NO_ROTATE = new Set(['turbine', 'cable', 'splitter', 'windmill', 'waterwhe
   'lamp', 'tree', 'flowerbed', 'flag']);
 const HAS_STATUS = new Set(['drill', 'edrill', 'crusher', 'press', 'furnace', 'efurnace', 'alloy', 'assembler', 'steam', 'coalgen', 'dynamo',
   'pump', 'mixer', 'station', 'lamp', 'droneport', 'pumpjack', 'refinery', 'launchpad', 'accu',
-  'laser', 'resonator', 'charger', 'fusion', 'qasm', 'telepad', 'excavator', 'turbine']);
+  'laser', 'resonator', 'charger', 'fusion', 'qasm', 'telepad', 'excavator', 'turbine', 'hubout']);
 
 function renderInspect() {
   const b = UI.sel;
@@ -613,6 +613,7 @@ function renderInspect() {
       if (b.t === 'accu') txt = b.st === 'work' ? '충전 중' : b.st === 'full' ? '방전 중' : '대기';
       else if (b.t === 'fusion') txt = b.burn > 0 ? '핵융합 중' : (b.fuel ? '대기' : '에너지 셀 필요');
       else if (b.t === 'telepad') txt = b.st === 'nopower' ? (b.mode === 'send' && !telepadTarget(b) ? '받기 패드 없음' : '전기 부족') : (b.st === 'work' ? (b.mode === 'send' ? '보내는 중' : '내보내는 중') : '대기 중');
+      else if (b.t === 'hubout') txt = !b.fi ? '꺼낼 물건을 고르세요' : b.st === 'work' ? '꺼내는 중' : b.st === 'full' ? '앞이 막혔거나 본부를 향함' : '창고에 남길 개수만 남음';
       else if (b.t === 'shifter') txt = b.st === 'work' ? '도는 중' : b.st === 'nopower' ? '멈춤' : '양쪽을 이어 주세요';
       else if (b.t === 'droneport') txt = b.st === 'work' ? '드론 비행 중' : b.st === 'nopower' ? (b.mode === 'send' && !droneTarget(b) ? '보낼 받기 기지가 없음' : '전기 없음 · 충전 못 함') : (b.mode === 'recv' ? (b.out.length ? '내보내는 중' : '비어 있음') : '대기 중');
       else if (b.st === 'nopower') txt = { station: '레일로 이어진 역이 없음', pump: '물에 닿지 않음', lamp: '전기 없음', mixer: '회전력이나 물 부족' }[b.t] || txt;
@@ -771,6 +772,15 @@ function renderInspect() {
       }).join('') + `</div>`;
     } else if (def.recipes) {
       h += `<h3>만들 수 있는 것</h3><ul class="rl">` + RECIPES[def.recipes].map(r => `<li>${recipeText(r)}</li>`).join('') + `</ul>`;
+    }
+    if (b.t === 'hubout') {
+      const have = b.fi ? (G.stock[b.fi] || 0) : 0;
+      h += `<h3>꺼낼 물건</h3><div class="picks">` +
+        REAL_ITEMS.filter(k => (G.stock[k] || 0) > 0 || b.fi === k).map(k => `<button class="pk ${b.fi === k ? 'on' : ''}" data-act="pick" data-id="${k}" aria-label="${esc(itemName(k))}"><canvas data-item="${k}" data-s="24"></canvas><span>${esc(itemName(k))}<br><small>${(G.stock[k] || 0).toLocaleString()}</small></span></button>`).join('') +
+        `</div><h3>창고에 남길 개수</h3><div class="row tight">${[0, 50, 100, 500, 1000].map(n => `<button class="act ${(b.kp || 0) === n ? 'on' : ''}" data-act="keep" data-id="${n}">${n ? n.toLocaleString() + '개 남김' : '모두 꺼냄'}</button>`).join('')}</div>
+        <p class="kv">${b.fi ? `창고 ${esc(itemName(b.fi))} <b>${have.toLocaleString()}</b>개 중 ${(b.kp || 0).toLocaleString()}개를 남기고 초당 ${(2 * beltMul()).toFixed(1)}개씩 꺼내요` : '꺼낼 물건을 골라 주세요'}</p>`;
+      const front = at(b.x + DIRS[b.dir][0], b.y + DIRS[b.dir][1]);
+      if (front && front.t === 'hub') h += `<p class="kv"><em>화살표가 본부를 향하고 있어요. 회전해서 바깥쪽 컨베이어로 향하게 해 주세요.</em></p>`;
     }
     if (def.pick) {
       h += `<h3>화살표 쪽으로 보낼 물건</h3><div class="picks">` +
@@ -1002,6 +1012,7 @@ function setupInspect() {
         else { const r = RUIN_REWARD[b.ruin.t]; toast(`유적을 고쳤어요 · 크레딧 ${r.credit}과 재료를 받았어요`, 'good'); }
         renderInspect(); refreshAffordable(); break;
       }
+      case 'keep': b.kp = +a.dataset.id; renderInspect(); break;
       case 'pick': b.fi = b.fi === a.dataset.id ? null : a.dataset.id; renderInspect(); break;
       case 'smelt-iron': if (!manualSmelt('iron_ore', 'iron_ingot')) toast('철광석이 2개 필요해요. 광맥을 눌러 캐세요.', 'bad'); renderInspect(); refreshAffordable(); break;
       case 'smelt-copper': if (!manualSmelt('copper_ore', 'copper_ingot')) toast('구리광석이 2개 필요해요. 광맥을 눌러 캐세요.', 'bad'); renderInspect(); refreshAffordable(); break;
@@ -1081,6 +1092,7 @@ function helpSheet() {
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
+    <li><b>창고에서 꺼내 쓰기.</b> 본부 바로 옆에 <i>본부 출구</i>를 놓고 물건을 고르면 창고의 물건을 컨베이어로 꺼내 보내요. 남길 개수도 정할 수 있어요.</li>
     <li><b>분배 컨베이어와 연료 나눠 쓰기.</b> <i>분배 컨베이어</i>를 기계 줄 옆에 깔면 옆에 닿은 기계와 컨베이어마다 물건을 비율대로 나눠 줘요. 칸을 눌러 비율(0~9)을 바꿀 수 있어요. 나란히 붙은 용광로·증기 엔진·화력 발전기·핵융합로는 연료를 서로 나눠 써서, 한 곳에만 석탄을 넣어도 퍼져요.</li>
     <li><b>연구.</b> 위쪽 <i>연구</i> 버튼에서 창고 재료를 들여 연구하면 채굴·제련·조립 속도, 컨베이어 속도, 발전량 같은 능력이 같은 종류 건물 전체에 올라가요.</li>
     <li><b>회전 속도와 축전기.</b> <i>변속기</i>로 축의 속도를 ×½·×2·×4로 바꿀 수 있어요. 빨라진 쪽의 드릴·분쇄기·발전기는 그만큼 빨리 돌지만 회전력도 그만큼 더 써요. <i>축전기</i>는 남는 전기를 모아 두었다가 밤이나 가뭄에 꺼내 써요.</li>
