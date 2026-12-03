@@ -1494,6 +1494,31 @@ function render(ctx, cam, view, ui) {
     ctx.setLineDash([8, 5]); ctx.strokeRect(x0 * TS, y0 * TS, w * TS, h * TS); ctx.setLineDash([]);
   }
 
+  // 통째로 옮기기: 고르는 네모 · 고른 구역 · 옮길 자리 미리보기
+  if (ui.mrect) {
+    const r = ui.mrect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1);
+    const w = Math.abs(r.x1 - r.x0) + 1, h = Math.abs(r.y1 - r.y0) + 1;
+    ctx.fillStyle = 'rgba(111,179,217,0.16)'; ctx.fillRect(x0 * TS, y0 * TS, w * TS, h * TS);
+    ctx.strokeStyle = '#6fb3d9'; ctx.lineWidth = 2.5 / Math.max(0.6, z);
+    ctx.setLineDash([8, 5]); ctx.strokeRect(x0 * TS, y0 * TS, w * TS, h * TS); ctx.setLineDash([]);
+  }
+  if (ui.msel) {
+    const m = ui.msel, off = ui.moveOff, dx = off ? off.dx : 0, dy = off ? off.dy : 0;
+    const w = (m.x1 - m.x0 + 1) * TS, h = (m.y1 - m.y0 + 1) * TS;
+    if (off && (dx || dy)) {
+      ctx.fillStyle = 'rgba(20,26,29,0.35)'; ctx.fillRect(m.x0 * TS, m.y0 * TS, w, h);   // 원래 자리는 어둡게
+      ctx.globalAlpha = 0.7;
+      for (const b of m.list) { ctx.save(); ctx.translate((b.x + dx) * TS, (b.y + dy) * TS); drawBuilding(ctx, b, true); ctx.restore(); }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(224,87,75,0.45)';
+      for (const b of off.bad) { const s = (b.w || 1) * TS; ctx.fillRect((b.x + dx) * TS, (b.y + dy) * TS, s, s); }
+    }
+    ctx.fillStyle = 'rgba(111,179,217,0.12)'; ctx.fillRect((m.x0 + dx) * TS, (m.y0 + dy) * TS, w, h);
+    ctx.strokeStyle = off && off.err ? '#e0574b' : '#6fb3d9'; ctx.lineWidth = 2.5 / Math.max(0.6, z);
+    ctx.setLineDash([8, 5]); ctx.lineDashOffset = -G.time * 12;
+    ctx.strokeRect((m.x0 + dx) * TS, (m.y0 + dy) * TS, w, h); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  }
+
   // 선택 표시
   if (ui.sel) {
     const s = ui.sel, sz = (s.w || 1) * TS;

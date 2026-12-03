@@ -135,12 +135,21 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
     // 분배기는 옆을 지나가는 컨베이어에 넣지 않음
     build('splitter', X + 15, Y + 3, 0); build('belt', X + 15, Y + 4, 2); build('belt', X + 16, Y + 3, 0); build('chest', X + 17, Y + 3, 0);
     for (let i = 0; i < 3; i++) { const sp = at(X + 15, Y + 3); if (!sp.item) { sp.item = 'steel_beam'; sp.p = 0; sp.from = 0; } for (let j = 0; j < 20; j++) tick(0.05); }
+    // 통째로 옮기기: 안의 물건 그대로, 겹치면 거부, 되돌리기
+    build('chest', X + 18, Y + 8, 0); at(X + 18, Y + 8).out = ['gear', 'gear']; build('belt', X + 19, Y + 8, 0);
+    const mvList = [at(X + 18, Y + 8), at(X + 19, Y + 8)];
+    const mvErr = moveBuildings(mvList, 0, 3);
+    beginUndo(); moveBuildings(mvList, 1, 0); endUndo();
+    const mvMoved = !at(X + 18, Y + 8) && at(X + 19, Y + 11) && at(X + 19, Y + 11).t === 'chest' && at(X + 19, Y + 11).out.length === 2;
+    undoLast();
+    const moveOk = !mvErr && mvMoved && at(X + 18, Y + 11) && at(X + 18, Y + 11).out.length === 2;
     G.dirty = true;
     for (let i = 0; i < 200; i++) tick(0.05);
     const line = [at(X + 3, Y - 1).item, at(X + 3, Y).item, at(X + 3, Y + 1).item];
     return {
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
+      moveOk,
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
       manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
     };
@@ -149,6 +158,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('버그: 교차 컨베이어로 바뀌어도 아래 축 유지', bugs.shaftKept);
   check('버그: 분배 컨베이어가 못 받는 물건으로 막히지 않음', bugs.manifoldFlush);
   check('버그: 분배기가 옆 라인으로 물건을 섞지 않음', bugs.splitterSide);
+  check('통째로 옮기기와 되돌리기', bugs.moveOk);
 
   // 4) 저장
   const save = await page.evaluate(async () => {

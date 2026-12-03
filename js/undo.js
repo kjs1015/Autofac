@@ -46,6 +46,8 @@ function undoLast() {
         if (st.ro) b.ro = st.ro;
         if (st.sh != null && build('shaft', x, y, st.sh)) failed++;
       }
+    } else if (op.op === 'move') {
+      if (undoMove(op)) failed++;
     } else if (op.op === 'cableOn') {
       const b = at(op.x, op.y);
       if (b && b.cb) { b.cb = false; for (const k in BUILD.cable.cost) refund(k, BUILD.cable.cost[k]); G.dirty = true; }
