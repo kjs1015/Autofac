@@ -145,7 +145,7 @@ const BUILD = {
   terminal:   { n: '원격 창고 단말기', cat: 'logi', cost: { iron_plate: 30, copper_ingot: 30 }, elec: true, use: 30, dirful: true,
                 d: '어디에든 놓을 수 있는 창고 단말기. 납품 모드는 들어온 물건을 바로 창고로 보내고(본부에 넣은 것처럼 납품으로 셈), 꺼내기 모드는 고른 물건을 창고에서 꺼내 화살표 쪽으로 보냅니다(초당 8개까지). 전력 30kW.' },
   splitter:   { n: '분배기', cat: 'logi', cost: { iron_ingot: 4 },
-                d: '들어온 물건을 나머지 세 방향으로 번갈아 내보냅니다.' },
+                d: '들어온 물건을 나머지 세 방향으로 번갈아 내보냅니다. 컨베이어는 분배기에서 멀어지는 방향으로 놓인 것에만 넣어서, 옆을 지나가는 다른 라인에는 섞이지 않아요.' },
   filter:     { n: '선별기', cat: 'logi', cost: { iron_plate: 4, circuit: 2 }, dirful: true, pick: true,
                 d: '고른 물건은 화살표 쪽으로, 나머지는 양옆으로 보냅니다. 섞인 컨베이어를 나눌 때 씁니다.' },
   chest:      { n: '창고 상자', cat: 'logi', cost: { iron_ingot: 8, stone: 4 }, out: true, store: 60,

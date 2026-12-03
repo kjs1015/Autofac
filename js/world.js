@@ -994,6 +994,8 @@ function routeTick(b, dt) {
   for (const d of order) {
     if (d === back) continue;
     const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
+    // 컨베이어는 분배기에서 멀어지는 방향일 때만 넣는다(옆을 지나가는 다른 라인에 섞이지 않게)
+    if (nb && isBeltT(nb.t) && nb.dir !== d) continue;
     if (nb && insert(nb, b.item, d)) {
       b.item = null; b.p = 0;
       b.rr = b.t === 'filter' ? b.rr + 1 : (d + 1) & 3;
