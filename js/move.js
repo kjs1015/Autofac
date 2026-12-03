@@ -45,33 +45,71 @@ function dropAll(list) {
   for (const b of list) { const s = b.w || 1; for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) G.grid[idx(b.x + dx, b.y + dy)] = b; }
 }
 
-// 옮길 수 있는지만 본다. 안 되면 { err, bad:[건물] }
-function moveCheck(list, dx, dy) {
-  liftAll(list);
-  let err = null; const bad = [];
-  for (const b of list) {
-    const e = moveSpotErr(b, b.x + dx, b.y + dy);
-    if (e) { bad.push(b); if (!err) err = e; }
+// ── 놓일 자리 계산 (옮기기·복사 공통) ───────────────────
+// r: 시계 방향 90° 회전 횟수. 돌릴 때는 고른 구역의 가운데를 기준으로 돌린다.
+function selBox(list) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (const b of list) { const s = b.w || 1; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + s - 1); y1 = Math.max(y1, b.y + s - 1); }
+  return { x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+function placeTargets(list, dx, dy, r) {
+  r = (r || 0) & 3;
+  const box = selBox(list);
+  const odd = r & 1, nw = odd ? box.h : box.w, nh = odd ? box.w : box.h;
+  const ax = box.x0 + Math.floor((box.w - nw) / 2) + dx, ay = box.y0 + Math.floor((box.h - nh) / 2) + dy;
+  return list.map(b => {
+    const s = b.w || 1;
+    let rx = b.x - box.x0, ry = b.y - box.y0, W = box.w, H = box.h;
+    for (let k = 0; k < r; k++) { const t = rx; rx = H - ry - s; ry = t; const tw = W; W = H; H = tw; }
+    return { x: ax + rx, y: ay + ry, dir: (b.dir + r) & 3 };
+  });
+}
+// 돌렸을 때 방향이 있는 속성들
+function rotateExtras(b, r) {
+  r &= 3;
+  if (!r) return;
+  if (b.sh != null && (r & 1)) b.sh ^= 1;
+  if (b.item) b.from = (b.from + r) & 3;
+  if (b.t === 'crossbelt') {
+    const lanes = [b.xh, b.xv].filter(Boolean);
+    b.xh = null; b.xv = null;
+    for (const l of lanes) { l.d = (l.d + r) & 3; if (l.d & 1) b.xv = l; else b.xh = l; }
   }
-  dropAll(list);
+}
+function checkTargets(list, tg, lift) {
+  if (lift) liftAll(list);
+  let err = null; const bad = [];
+  list.forEach((b, i) => {
+    const e = moveSpotErr(b, tg[i].x, tg[i].y);
+    if (e) { bad.push(i); if (!err) err = e; }
+  });
+  if (lift) dropAll(list);
   return err ? { err, bad } : null;
 }
 
-// 실제로 옮긴다. 성공하면 null, 아니면 이유
-function moveBuildings(list, dx, dy) {
-  if (!list.length || (!dx && !dy)) return null;
-  const chk = moveCheck(list, dx, dy);
+// 옮길 수 있는지만 본다. 안 되면 { err, bad:[번호] }
+function moveCheck(list, dx, dy, r) { return checkTargets(list, placeTargets(list, dx, dy, r), true); }
+
+// 실제로 옮긴다(돌리기 포함). 성공하면 null, 아니면 이유
+function moveBuildings(list, dx, dy, r) {
+  r = (r || 0) & 3;
+  if (!list.length || (!dx && !dy && !r)) return null;
+  return relocate(list, placeTargets(list, dx, dy, r), r);
+}
+function relocate(list, tg, r) {
+  const chk = checkTargets(list, tg, true);
   if (chk) return chk.err;
-  const keyMap = new Map();
-  for (const b of list) keyMap.set(`${b.x},${b.y}`, `${b.x + dx},${b.y + dy}`);
+  const keyMap = new Map(), back = [];
+  list.forEach((b, i) => { keyMap.set(`${b.x},${b.y}`, `${tg[i].x},${tg[i].y}`); back.push([b.x, b.y, b.dir]); });
   liftAll(list);
-  for (const b of list) {
-    b.x += dx; b.y += dy;
+  list.forEach((b, i) => {
+    b.x = tg[i].x; b.y = tg[i].y; b.dir = tg[i].dir;
+    rotateExtras(b, r);
     if (b.drones) for (const d of b.drones) {   // 날던 드론은 짐을 들고 새 기지로 돌아온다
       for (const it of d.items) { if (b.out.length < DRONE.buffer) b.out.push(it); else refund(it, 1); }
       d.items = []; d.st = 'home'; d.x = b.x; d.y = b.y;
     }
-  }
+  });
   dropAll(list);
   // 자리로 이어진 연결(전신주 전선·체인·드론/패드 목적지)도 따라간다
   const re = k => (typeof k === 'string' && keyMap.has(k) ? keyMap.get(k) : k);
@@ -81,17 +119,18 @@ function moveBuildings(list, dx, dy) {
     if (o.tgt) o.tgt = re(o.tgt);
   }
   G.dirty = true;
-  undoNote({ op: 'move', keys: list.map(b => [b.x, b.y]), dx, dy });
+  undoNote({ op: 'move', keys: list.map(b => [b.x, b.y]), back, r });
   stat('moved');
   return null;
 }
 
-// 되돌리기: 옮긴 자리에서 원래 자리로
+// 되돌리기: 옮긴 자리에서 원래 자리·방향으로
 function undoMove(op) {
   const list = [];
   for (const [x, y] of op.keys) { const b = at(x, y); if (b && b.x === x && b.y === y && !list.includes(b)) list.push(b); }
   if (list.length !== op.keys.length) return '옮긴 건물이 바뀌어 일부는 되돌리지 못했어요';
-  return moveBuildings(list, -op.dx, -op.dy);
+  if (!op.back) return moveBuildings(list, -op.dx, -op.dy);
+  return relocate(list, op.back.map(([x, y, dir]) => ({ x, y, dir })), (4 - (op.r || 0)) & 3);
 }
 
 // ── 복사 ─────────────────────────────────────────────────
@@ -107,36 +146,31 @@ function copyCost(list) {
   }
   return c;
 }
-function copyCheck(list, dx, dy) {
-  let err = null; const bad = [];
-  for (const b of list) {
-    const e = moveSpotErr(b, b.x + dx, b.y + dy);
-    if (e) { bad.push(b); if (!err) err = e; }
-  }
+function copyCheck(list, dx, dy, r) {
+  const chk = checkTargets(list, placeTargets(list, dx, dy, r), false);
+  let err = chk && chk.err; const bad = chk ? chk.bad : [];
   if (!err) {
     const c = copyCost(list);
     for (const k in c) if ((G.stock[k] || 0) < c[k]) { err = `재료 부족: ${itemName(k)} ${c[k].toLocaleString()}개 필요 (창고 ${(G.stock[k] || 0).toLocaleString()})`; break; }
   }
   return err ? { err, bad } : null;
 }
-function copyBuildings(list, dx, dy) {
-  if (!list.length || (!dx && !dy)) return { err: null, made: [] };
-  const chk = copyCheck(list, dx, dy);
+function copyBuildings(list, dx, dy, r) {
+  r = (r || 0) & 3;
+  if (!list.length || (!dx && !dy && !r)) return { err: null, made: [] };
+  const chk = copyCheck(list, dx, dy, r);
   if (chk) return { err: chk.err, made: [] };
   const c = copyCost(list);
   for (const k in c) G.stock[k] -= c[k];
-  const inSel = new Set(list.map(b => `${b.x},${b.y}`));
-  const re = k => {
-    if (typeof k !== 'string') return k;
-    if (!inSel.has(k)) return k;
-    const [x, y] = k.split(',').map(Number);
-    return `${x + dx},${y + dy}`;
-  };
+  const tg = placeTargets(list, dx, dy, r);
+  const keyMap = new Map(list.map((b, i) => [`${b.x},${b.y}`, `${tg[i].x},${tg[i].y}`]));
+  const inSel = keyMap;
+  const re = k => (typeof k === 'string' && keyMap.has(k) ? keyMap.get(k) : k);
   const made = [];
-  for (const b of list) {
-    const n = makeB(b.t, b.x + dx, b.y + dy, b.dir);
+  for (const [i, b] of list.entries()) {
+    const n = makeB(b.t, tg[i].x, tg[i].y, tg[i].dir);
     for (const k of ['rec', 'fi', 'kp', 'mode', 'ro', 'wl', 'wr', 'we', 'rt']) if (b[k] != null) n[k] = b[k];
-    if (b.sh != null) n.sh = b.sh;
+    if (b.sh != null) n.sh = (r & 1) ? b.sh ^ 1 : b.sh;
     if (b.cb) n.cb = true;
     if (b.lk) n.lk = re(b.lk);
     if (b.tgt) n.tgt = re(b.tgt);

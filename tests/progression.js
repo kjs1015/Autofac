@@ -146,6 +146,17 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
     const cpPoor = copyBuildings([at(X + 20, Y + 14)], 0, 1).err; Object.assign(G.stock, savedStock);
     const copyOk = !cpr.err && cpN && cpN.t === 'assembler' && cpN.rec === RECIPES.asm[1].id && cpN.dir === 1 && !cpN.inv.iron_plate
       && cp0 - G.stock.iron_plate === BUILD.assembler.cost.iron_plate && !!cpPoor && !at(X + 20, Y + 15);
+    // 돌리기: 오른쪽으로 가는 줄을 90° 돌리면 아래로 가는 줄, 아래 축도 같이 돌고, 되돌리기로 원래대로
+    build('belt', X + 6, Y + 4, 0); build('shaft', X + 6, Y + 4, 0); build('belt', X + 7, Y + 4, 0); build('furnace', X + 8, Y + 4, 0);
+    const rotList = [at(X + 6, Y + 4), at(X + 7, Y + 4), at(X + 8, Y + 4)];
+    beginUndo(); const rotErr = moveBuildings(rotList, 0, 0, 1); endUndo();
+    const r1 = at(X + 7, Y + 3), r2 = at(X + 7, Y + 4), r3 = at(X + 7, Y + 5);
+    const rotated = !rotErr && r1 && r1.t === 'belt' && r1.dir === 1 && r1.sh === 1 && r2.t === 'belt' && r2.dir === 1 && r3 && r3.t === 'furnace' && r3.dir === 1 && !at(X + 6, Y + 4);
+    const rcp = copyBuildings([r1, r2, r3], 3, 0, 1);   // 돌려서 복사
+    const rcpOk = !rcp.err && at(X + 11, Y + 4) && at(X + 11, Y + 4).dir === 2 && at(X + 11, Y + 4).t === 'belt' && at(X + 9, Y + 4).t === 'furnace';
+    rcp.made.forEach(b => demolish(b.x, b.y));
+    undoLast();
+    const rotOk = rotated && rcpOk && at(X + 6, Y + 4) && at(X + 6, Y + 4).dir === 0 && at(X + 6, Y + 4).sh === 0 && at(X + 8, Y + 4).t === 'furnace';
     // 통째로 옮기기: 안의 물건 그대로, 겹치면 거부, 되돌리기
     build('chest', X + 18, Y + 8, 0); at(X + 18, Y + 8).out = ['gear', 'gear']; build('belt', X + 19, Y + 8, 0);
     const mvList = [at(X + 18, Y + 8), at(X + 19, Y + 8)];
@@ -160,7 +171,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
     return {
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
-      moveOk, qasmOk, copyOk,
+      moveOk, qasmOk, copyOk, rotOk,
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
       manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
     };
@@ -172,6 +183,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('통째로 옮기기와 되돌리기', bugs.moveOk);
   check('조립기 위에 양자 조립기로 바로 교체', bugs.qasmOk);
   check('복사 (설정 그대로·재료 차감·모자라면 거부)', bugs.copyOk);
+  check('고른 구역 돌리기·돌려서 복사·되돌리기', bugs.rotOk);
 
   // 4) 저장
   const save = await page.evaluate(async () => {

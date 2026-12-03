@@ -196,10 +196,7 @@ function setupInput(cv) {
     } else if (gesture.kind === 'mdrag') {
       const t = screenToTile(cv, e.clientX, e.clientY);
       const dx = t.x - gesture.tx, dy = t.y - gesture.ty;
-      if (!UI.moveOff || UI.moveOff.dx !== dx || UI.moveOff.dy !== dy) {
-        const chk = dx || dy ? (UI.tool === 'copy' ? copyCheck : moveCheck)(UI.msel.list, dx, dy) : null;
-        UI.moveOff = { dx, dy, err: chk && chk.err, bad: new Set(chk ? chk.bad : []) };
-      }
+      if (!UI.moveOff || UI.moveOff.dx !== dx || UI.moveOff.dy !== dy) setMoveOff(dx, dy);
     } else if (gesture.kind === 'rect') {
       const t = screenToTile(cv, e.clientX, e.clientY);
       UI.rect = { x0: gesture.tx, y0: gesture.ty, x1: Math.max(0, Math.min(G.W - 1, t.x)), y1: Math.max(0, Math.min(G.H - 1, t.y)) };
@@ -234,7 +231,8 @@ function setupInput(cv) {
       const { dx, dy } = UI.moveOff; UI.moveOff = null;
       if ((dx || dy) && e.type === 'pointerup') {
         if (UI.tool === 'copy') {
-          const r = copyBuildings(UI.msel.list, dx, dy);
+          const r = copyBuildings(UI.msel.list, dx, dy, UI.mrot);
+          if (!r.err) UI.mrot = 0;
           if (r.err) toast(`복사하지 못했어요: ${r.err}`, 'bad');
           else { setMoveSel(r.made); refreshAffordable(); toast(`건물 ${r.made.length}개를 복사했어요 · 이어서 끌면 또 복사`, 'good'); }
         } else {
@@ -381,11 +379,20 @@ function setupConfirm() {
 }
 // ── 통째로 옮기기 선택 ───────────────────────────────────
 function setMoveSel(list) {
+  if (!UI.msel || list !== UI.msel.list) UI.mrot = 0;
   list = list.filter(b => G.list.includes(b) && b.t !== 'hub');
   if (!list.length) { UI.msel = null; return; }
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
   for (const b of list) { const s = b.w || 1; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + s - 1); y1 = Math.max(y1, b.y + s - 1); }
   UI.msel = { list, x0, y0, x1, y1 };
+}
+// 끌고 있는 동안 놓일 자리 미리보기 (UI.mrot: 복사할 때 돌릴 횟수)
+function setMoveOff(dx, dy) {
+  const list = UI.msel.list, r = UI.tool === 'copy' ? UI.mrot || 0 : 0;
+  const moving = dx || dy || r;
+  const tg = moving ? placeTargets(list, dx, dy, r) : null;
+  const chk = moving ? (UI.tool === 'copy' ? copyCheck(list, dx, dy, r) : moveCheck(list, dx, dy, r)) : null;
+  UI.moveOff = { dx, dy, r, tg, err: chk && chk.err, bad: new Set(chk ? chk.bad : []) };
 }
 function inMoveSel(x, y) {
   const m = UI.msel;
@@ -401,8 +408,8 @@ function setTool(t) {
   document.querySelectorAll('.bbtn').forEach(el => el.classList.toggle('on', el.dataset.b === t));
   const hint = $('#hint');
   if (t === 'hand') hint.textContent = '끌어서 이동 · 두 손가락으로 확대 · 건물을 누르면 정보 · 광맥을 누르면 손으로 채굴';
-  else if (t === 'copy') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 같은 설정으로 복사(재료 듦, 안의 물건은 안 옮김) · 복사한 것을 또 끌면 계속 복사';
-  else if (t === 'move') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 통째로 옮겨요(안의 물건·설정 그대로, 재료 안 듦) · 화면 이동은 두 손가락';
+  else if (t === 'copy') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 같은 설정으로 복사(재료 듦) · 회전 버튼으로 돌려서 복사 · 복사한 것을 또 끌면 계속 복사';
+  else if (t === 'move') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 통째로 옮겨요(안의 물건·설정 그대로, 재료 안 듦) · 회전 버튼으로 고른 구역을 돌려요';
   else if (t === 'del') hint.textContent = '누르면 한 칸 철거 · 끌어서 네모를 그리면 구역 철거 · 재료는 모두 돌려받아요';
   else if (BUILD[t]) hint.textContent = BUILD[t].line
     ? `${BUILD[t].n}: 끌어서 길게 놓기 · 누르면 ${ARROWS[UI.dir]} 방향으로 하나 · 화면 이동은 두 손가락`
@@ -410,6 +417,16 @@ function setTool(t) {
 }
 
 function rotate() {
+  if (UI.msel && (UI.tool === 'move' || UI.tool === 'copy')) {   // 고른 구역 돌리기
+    if (UI.tool === 'move') {
+      beginUndo(); const err = moveBuildings(UI.msel.list, 0, 0, 1); endUndo(); updateUndoBtn();
+      if (err) toast(`돌리지 못했어요: ${err}`, 'bad'); else { setMoveSel(UI.msel.list); toast('고른 구역을 오른쪽으로 90° 돌렸어요', 'good'); }
+    } else {
+      UI.mrot = ((UI.mrot || 0) + 1) & 3;
+      toast(UI.mrot ? `복사할 때 ${UI.mrot * 90}° 돌려서 놓아요 · 끌어서 자리를 정하세요` : '돌리지 않고 복사해요', 'good');
+    }
+    return;
+  }
   if (UI.sel && UI.sel.t !== 'hub' && (UI.tool === 'hand' || !BUILD[UI.tool])) {
     UI.sel.dir = (UI.sel.dir + 1) & 3; G.dirty = true; renderInspect(); return;
   }
@@ -1155,7 +1172,7 @@ function helpSheet() {
     <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
     <li><b>복사.</b> <i>복사</i>를 누르고 네모로 고른 뒤 끌면 같은 모양·방향·설정(레시피·필터·모드 등)으로 새로 지어요. 재료가 들고, 복사한 것을 또 끌면 계속 이어 붙일 수 있어요.</li>
-    <li><b>통째로 옮기기.</b> <i>옮기기</i>를 누르고 끌어서 네모로 고른 뒤, 고른 곳을 끌면 건물들이 안의 물건·설정·전선까지 그대로 옮겨져요. 재료는 들지 않고 되돌리기도 돼요.</li>
+    <li><b>통째로 옮기기.</b> <i>옮기기</i>를 누르고 끌어서 네모로 고른 뒤, 고른 곳을 끌면 건물들이 안의 물건·설정·전선까지 그대로 옮겨져요. <i>회전</i>을 누르면 고른 구역이 통째로 90° 돌아가요(복사는 돌려서 놓기). 재료는 들지 않고 되돌리기도 돼요.</li>
     <li><b>창고에서 꺼내 쓰기와 원격 단말기.</b> 본부 바로 옆에 <i>본부 출구</i>를 놓고 물건을 고르면 창고의 물건을 컨베이어로 꺼내 보내요. <i>원격 창고 단말기</i>는 지도 어디서나 납품하거나 꺼낼 수 있어서 본부까지 라인을 끌고 올 필요가 없어요. <i>초고속 컨베이어</i>는 초당 8개를 옮겨요.</li>
     <li><b>분배 컨베이어와 연료 나눠 쓰기.</b> <i>분배 컨베이어</i>를 기계 줄 옆에 깔면 옆에 닿은 기계와 컨베이어마다 물건을 비율대로 나눠 줘요. 칸을 눌러 비율(0~9)을 바꿀 수 있어요. 나란히 붙은 용광로·증기 엔진·화력 발전기·핵융합로는 연료를 서로 나눠 써서, 한 곳에만 석탄을 넣어도 퍼져요.</li>
     <li><b>연구.</b> 위쪽 <i>연구</i> 버튼에서 창고 재료를 들여 연구하면 채굴·제련·조립 속도, 컨베이어 속도, 발전량 같은 능력이 같은 종류 건물 전체에 올라가요.</li>
