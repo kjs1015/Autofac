@@ -93,3 +93,66 @@ function undoMove(op) {
   if (list.length !== op.keys.length) return '옮긴 건물이 바뀌어 일부는 되돌리지 못했어요';
   return moveBuildings(list, -op.dx, -op.dy);
 }
+
+// ── 복사 ─────────────────────────────────────────────────
+// 고른 건물들을 같은 모양·방향·설정(레시피·필터·모드·분배 비율 등)으로 새로 짓는다. 안의 물건은 복사하지 않는다.
+// 재료가 모두 있어야 한 번에 지어진다.
+function copyCost(list) {
+  const c = {};
+  const add = cost => { for (const k in cost) c[k] = (c[k] || 0) + cost[k]; };
+  for (const b of list) {
+    add(BUILD[b.t].cost);
+    if (b.sh != null) add(BUILD.shaft.cost);
+    if (b.cb) add(BUILD.cable.cost);
+  }
+  return c;
+}
+function copyCheck(list, dx, dy) {
+  let err = null; const bad = [];
+  for (const b of list) {
+    const e = moveSpotErr(b, b.x + dx, b.y + dy);
+    if (e) { bad.push(b); if (!err) err = e; }
+  }
+  if (!err) {
+    const c = copyCost(list);
+    for (const k in c) if ((G.stock[k] || 0) < c[k]) { err = `재료 부족: ${itemName(k)} ${c[k].toLocaleString()}개 필요 (창고 ${(G.stock[k] || 0).toLocaleString()})`; break; }
+  }
+  return err ? { err, bad } : null;
+}
+function copyBuildings(list, dx, dy) {
+  if (!list.length || (!dx && !dy)) return { err: null, made: [] };
+  const chk = copyCheck(list, dx, dy);
+  if (chk) return { err: chk.err, made: [] };
+  const c = copyCost(list);
+  for (const k in c) G.stock[k] -= c[k];
+  const inSel = new Set(list.map(b => `${b.x},${b.y}`));
+  const re = k => {
+    if (typeof k !== 'string') return k;
+    if (!inSel.has(k)) return k;
+    const [x, y] = k.split(',').map(Number);
+    return `${x + dx},${y + dy}`;
+  };
+  const made = [];
+  for (const b of list) {
+    const n = makeB(b.t, b.x + dx, b.y + dy, b.dir);
+    for (const k of ['rec', 'fi', 'kp', 'mode', 'ro', 'wl', 'wr', 'we', 'rt']) if (b[k] != null) n[k] = b[k];
+    if (b.sh != null) n.sh = b.sh;
+    if (b.cb) n.cb = true;
+    if (b.lk) n.lk = re(b.lk);
+    if (b.tgt) n.tgt = re(b.tgt);
+    if (b.wi) n.wi = b.wi.filter(k => inSel.has(k)).map(re);   // 고른 구역 안끼리의 전선만 복사
+    const s = n.w || 1;
+    for (let yy = 0; yy < s; yy++) for (let xx = 0; xx < s; xx++) G.grid[idx(n.x + xx, n.y + yy)] = n;
+    G.list.push(n); made.push(n);
+    undoNote({ op: 'build', x: n.x, y: n.y });
+    if (n.cb) undoNote({ op: 'cableOn', x: n.x, y: n.y });
+    stat('built');
+  }
+  G.dirty = true;
+  return { err: null, made };
+}
+function costText(c) {
+  const ks = Object.keys(c).sort((a, b) => c[b] - c[a]);
+  const s = ks.slice(0, 3).map(k => `${itemName(k)} ${c[k].toLocaleString()}`).join(', ');
+  return ks.length > 3 ? `${s} 외 ${ks.length - 3}종` : s || '재료 없음';
+}

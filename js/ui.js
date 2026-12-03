@@ -136,7 +136,7 @@ function setupInput(cv) {
     gesture = { kind: 'tap', sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, tx: t.x, ty: t.y, lx: t.x, ly: t.y,
                 mouseBtn: e.pointerType === 'mouse' ? e.button : 0,
                 placed: new Set(), edit: !!(sb && sb.t === UI.tool),
-                inSel: UI.tool === 'move' && inMoveSel(t.x, t.y) };
+                inSel: (UI.tool === 'move' || UI.tool === 'copy') && inMoveSel(t.x, t.y) };
   });
 
   cv.addEventListener('pointermove', e => {
@@ -164,7 +164,7 @@ function setupInput(cv) {
     if (gesture.kind === 'tap' && moved > 10) {
       const btnOk = gesture.mouseBtn !== 2 && gesture.mouseBtn !== 1;
       if (!btnOk || UI.tool === 'hand') gesture.kind = 'pan';
-      else if (UI.tool === 'move') {                                     // 네모로 고르기 · 고른 것 끌어 옮기기
+      else if (UI.tool === 'move' || UI.tool === 'copy') {               // 네모로 고르기 · 고른 것 끌어 옮기기/복사
         if (gesture.inSel) { gesture.kind = 'mdrag'; UI.msel.list = UI.msel.list.filter(b => G.list.includes(b)); }
         else { gesture.kind = 'msel'; UI.msel = null; }
       }
@@ -197,7 +197,7 @@ function setupInput(cv) {
       const t = screenToTile(cv, e.clientX, e.clientY);
       const dx = t.x - gesture.tx, dy = t.y - gesture.ty;
       if (!UI.moveOff || UI.moveOff.dx !== dx || UI.moveOff.dy !== dy) {
-        const chk = dx || dy ? moveCheck(UI.msel.list, dx, dy) : null;
+        const chk = dx || dy ? (UI.tool === 'copy' ? copyCheck : moveCheck)(UI.msel.list, dx, dy) : null;
         UI.moveOff = { dx, dy, err: chk && chk.err, bad: new Set(chk ? chk.bad : []) };
       }
     } else if (gesture.kind === 'rect') {
@@ -228,14 +228,20 @@ function setupInput(cv) {
     if (gesture && gesture.kind === 'rect' && UI.rect) askRectDelete();
     if (gesture && gesture.kind === 'msel' && UI.mrect) {
       setMoveSel(moveSelect(UI.mrect).list); UI.mrect = null;
-      if (UI.msel) toast(`건물 ${UI.msel.list.length}개를 골랐어요 · 고른 곳을 끌어 옮기세요`, 'good');
+      if (UI.msel) toast(UI.tool === 'copy' ? `건물 ${UI.msel.list.length}개를 골랐어요 · 끌어서 복사 (${costText(copyCost(UI.msel.list))})` : `건물 ${UI.msel.list.length}개를 골랐어요 · 고른 곳을 끌어 옮기세요`, 'good');
     }
     if (gesture && gesture.kind === 'mdrag' && UI.moveOff) {
       const { dx, dy } = UI.moveOff; UI.moveOff = null;
       if ((dx || dy) && e.type === 'pointerup') {
-        const err = moveBuildings(UI.msel.list, dx, dy);
-        if (err) toast(`옮기지 못했어요: ${err}`, 'bad');
-        else { setMoveSel(UI.msel.list); toast(`건물 ${UI.msel.list.length}개를 옮겼어요 · 되돌리기 가능`, 'good'); }
+        if (UI.tool === 'copy') {
+          const r = copyBuildings(UI.msel.list, dx, dy);
+          if (r.err) toast(`복사하지 못했어요: ${r.err}`, 'bad');
+          else { setMoveSel(r.made); refreshAffordable(); toast(`건물 ${r.made.length}개를 복사했어요 · 이어서 끌면 또 복사`, 'good'); }
+        } else {
+          const err = moveBuildings(UI.msel.list, dx, dy);
+          if (err) toast(`옮기지 못했어요: ${err}`, 'bad');
+          else { setMoveSel(UI.msel.list); toast(`건물 ${UI.msel.list.length}개를 옮겼어요 · 되돌리기 가능`, 'good'); }
+        }
       }
     }
     if (gesture && gesture.kind === 'row') {
@@ -282,7 +288,7 @@ function setupInput(cv) {
       if (b === from) { openInspect(from); return; }
     }
     if (UI.tool === 'del') { removeAt(x, y, false); return; }
-    if (UI.tool === 'move') {   // 누르면 그 건물 하나를 고르고, 빈 곳을 누르면 선택 해제
+    if (UI.tool === 'move' || UI.tool === 'copy') {   // 누르면 그 건물 하나를 고르고, 빈 곳을 누르면 선택 해제
       setMoveSel(b && b.t !== 'hub' ? [b] : []);
       return;
     }
@@ -314,6 +320,7 @@ function setupInput(cv) {
     if (e.key === 'r' || e.key === 'R') rotate();
     if (e.key === 'Escape') { setTool('hand'); closeInspect(); closeSheet(); }
     if (e.key === 'm' || e.key === 'M') setTool('move');
+    if (e.key === 'c' || e.key === 'C') setTool('copy');
     if (e.key === 'x' || e.key === 'Delete') setTool('del');
   });
 }
@@ -388,12 +395,13 @@ function updateUndoBtn() { const b = $('#btnUndo'); if (b) b.classList.toggle('d
 
 // ── 툴바 ─────────────────────────────────────────────────
 function setTool(t) {
-  if (t !== 'move') { UI.msel = null; UI.mrect = null; UI.moveOff = null; }
+  if (t !== 'move' && t !== 'copy') { UI.msel = null; UI.mrect = null; UI.moveOff = null; }
   UI.tool = t;
   document.querySelectorAll('[data-tool]').forEach(el => el.classList.toggle('on', el.dataset.tool === t));
   document.querySelectorAll('.bbtn').forEach(el => el.classList.toggle('on', el.dataset.b === t));
   const hint = $('#hint');
   if (t === 'hand') hint.textContent = '끌어서 이동 · 두 손가락으로 확대 · 건물을 누르면 정보 · 광맥을 누르면 손으로 채굴';
+  else if (t === 'copy') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 같은 설정으로 복사(재료 듦, 안의 물건은 안 옮김) · 복사한 것을 또 끌면 계속 복사';
   else if (t === 'move') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 통째로 옮겨요(안의 물건·설정 그대로, 재료 안 듦) · 화면 이동은 두 손가락';
   else if (t === 'del') hint.textContent = '누르면 한 칸 철거 · 끌어서 네모를 그리면 구역 철거 · 재료는 모두 돌려받아요';
   else if (BUILD[t]) hint.textContent = BUILD[t].line
@@ -1146,6 +1154,7 @@ function helpSheet() {
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
+    <li><b>복사.</b> <i>복사</i>를 누르고 네모로 고른 뒤 끌면 같은 모양·방향·설정(레시피·필터·모드 등)으로 새로 지어요. 재료가 들고, 복사한 것을 또 끌면 계속 이어 붙일 수 있어요.</li>
     <li><b>통째로 옮기기.</b> <i>옮기기</i>를 누르고 끌어서 네모로 고른 뒤, 고른 곳을 끌면 건물들이 안의 물건·설정·전선까지 그대로 옮겨져요. 재료는 들지 않고 되돌리기도 돼요.</li>
     <li><b>창고에서 꺼내 쓰기와 원격 단말기.</b> 본부 바로 옆에 <i>본부 출구</i>를 놓고 물건을 고르면 창고의 물건을 컨베이어로 꺼내 보내요. <i>원격 창고 단말기</i>는 지도 어디서나 납품하거나 꺼낼 수 있어서 본부까지 라인을 끌고 올 필요가 없어요. <i>초고속 컨베이어</i>는 초당 8개를 옮겨요.</li>
     <li><b>분배 컨베이어와 연료 나눠 쓰기.</b> <i>분배 컨베이어</i>를 기계 줄 옆에 깔면 옆에 닿은 기계와 컨베이어마다 물건을 비율대로 나눠 줘요. 칸을 눌러 비율(0~9)을 바꿀 수 있어요. 나란히 붙은 용광로·증기 엔진·화력 발전기·핵융합로는 연료를 서로 나눠 써서, 한 곳에만 석탄을 넣어도 퍼져요.</li>

@@ -1506,7 +1506,7 @@ function render(ctx, cam, view, ui) {
     const m = ui.msel, off = ui.moveOff, dx = off ? off.dx : 0, dy = off ? off.dy : 0;
     const w = (m.x1 - m.x0 + 1) * TS, h = (m.y1 - m.y0 + 1) * TS;
     if (off && (dx || dy)) {
-      ctx.fillStyle = 'rgba(20,26,29,0.35)'; ctx.fillRect(m.x0 * TS, m.y0 * TS, w, h);   // 원래 자리는 어둡게
+      if (ui.tool !== 'copy') { ctx.fillStyle = 'rgba(20,26,29,0.35)'; ctx.fillRect(m.x0 * TS, m.y0 * TS, w, h); }   // 옮길 때는 원래 자리를 어둡게
       ctx.globalAlpha = 0.7;
       for (const b of m.list) { ctx.save(); ctx.translate((b.x + dx) * TS, (b.y + dy) * TS); drawBuilding(ctx, b, true); ctx.restore(); }
       ctx.globalAlpha = 1;

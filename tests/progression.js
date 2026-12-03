@@ -139,6 +139,13 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
     build('assembler', X + 18, Y + 14, 2); const asm0 = at(X + 18, Y + 14); asm0.rec = RECIPES.asm[2].id; asm0.inv = { iron_plate: 3 };
     const qErr = build('qasm', X + 18, Y + 14, 0); const q = at(X + 18, Y + 14);
     const qasmOk = !qErr && q.t === 'qasm' && q.rec === RECIPES.asm[2].id && q.dir === 2 && q.inv.iron_plate === 3;
+    // 복사: 설정은 그대로, 안의 물건은 없이, 재료 차감, 모자라면 거부
+    build('assembler', X + 20, Y + 14, 1); at(X + 20, Y + 14).rec = RECIPES.asm[1].id; at(X + 20, Y + 14).inv = { iron_plate: 2 };
+    const cp0 = G.stock.iron_plate, cpr = copyBuildings([at(X + 20, Y + 14)], 1, 0), cpN = at(X + 21, Y + 14);
+    const savedStock = Object.assign({}, G.stock); for (const k in G.stock) G.stock[k] = 0;
+    const cpPoor = copyBuildings([at(X + 20, Y + 14)], 0, 1).err; Object.assign(G.stock, savedStock);
+    const copyOk = !cpr.err && cpN && cpN.t === 'assembler' && cpN.rec === RECIPES.asm[1].id && cpN.dir === 1 && !cpN.inv.iron_plate
+      && cp0 - G.stock.iron_plate === BUILD.assembler.cost.iron_plate && !!cpPoor && !at(X + 20, Y + 15);
     // 통째로 옮기기: 안의 물건 그대로, 겹치면 거부, 되돌리기
     build('chest', X + 18, Y + 8, 0); at(X + 18, Y + 8).out = ['gear', 'gear']; build('belt', X + 19, Y + 8, 0);
     const mvList = [at(X + 18, Y + 8), at(X + 19, Y + 8)];
@@ -153,7 +160,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
     return {
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
-      moveOk, qasmOk,
+      moveOk, qasmOk, copyOk,
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
       manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
     };
@@ -164,6 +171,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('버그: 분배기가 옆 라인으로 물건을 섞지 않음', bugs.splitterSide);
   check('통째로 옮기기와 되돌리기', bugs.moveOk);
   check('조립기 위에 양자 조립기로 바로 교체', bugs.qasmOk);
+  check('복사 (설정 그대로·재료 차감·모자라면 거부)', bugs.copyOk);
 
   // 4) 저장
   const save = await page.evaluate(async () => {
