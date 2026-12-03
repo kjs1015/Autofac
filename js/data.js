@@ -218,7 +218,7 @@ const BUILD = {
   fusion:     { n: '핵융합로', cat: 'sf', cost: { steel_beam: 60, adv_circuit: 30, ether_crystal: 40, concrete: 40 }, elec: true, gen: 600, fuel: 30, fuelItem: 'energy_cell', up: true,
                 d: '에너지 셀 하나로 30초 동안 전력 600kW를 냅니다. 연결된 전력망에 쓰는 곳이 있을 때만 셀을 태워요.' },
   qasm:       { n: '양자 조립기', cat: 'sf', cost: { steel_beam: 30, quantum_chip: 10, ether_crystal: 20 }, elec: true, use: 80, recipes: 'asm', out: true, choose: true, mul: 3, up: true,
-                d: '조립기와 같은 레시피를 3배 빠르게 만듭니다. 전력 80kW.' },
+                d: '조립기와 같은 레시피를 3배 빠르게 만듭니다. 전력 80kW. 기존 조립기 위에 바로 놓으면(끌어서 여러 대도) 레시피·방향·안의 재료를 그대로 이어받아 바뀌고, 조립기 재료는 돌려받아요.' },
   telepad:    { n: '순간이동 패드', cat: 'sf', cost: { graviton_coil: 2, quantum_chip: 4, steel_beam: 20 }, elec: true, use: 30, out: true,
                 d: '보내기 패드에 들어온 물건을 같은 행성의 받기 패드로 곧바로 보냅니다(초당 4개). 받기 패드는 화살표 쪽으로 내보내요. 전력 30kW.' },
   excavator:  { n: '굴착기', cat: 'prod', size: 3, cost: { steel_beam: 60, gear: 60, circuit: 40, concrete: 40 }, elec: true, use: 150, out: true,

@@ -295,7 +295,7 @@ function setupInput(cv) {
         return;
       }
       if (b && canReplace(UI.tool, b)) {
-        const err = build(UI.tool, x, y, isBeltT(b.t) ? b.dir : UI.dir);
+        const err = build(UI.tool, x, y, isBeltT(b.t) || b.t === 'assembler' ? b.dir : UI.dir);
         if (err) toast(err, 'bad'); else { refreshAffordable(); toast(`${BUILD[b.t].n}를 ${BUILD[UI.tool].n}로 바꿨어요`, 'good'); }
         return;
       }

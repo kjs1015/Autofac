@@ -259,7 +259,7 @@ function canPlace(t, x, y) {
 
 // 그 자리 건물을 철거하지 않고 바로 바꿀 수 있는 조합 (새 건물 → 바꿀 수 있는 기존 건물)
 const REPLACE = { gearbox: ['shaft'], shaft: ['gearbox'], fastbelt: ['belt', 'ultrabelt'], belt: ['fastbelt', 'ultrabelt'],
-  ultrabelt: ['belt', 'fastbelt'], crossbelt: ['belt', 'fastbelt', 'ultrabelt'] };
+  ultrabelt: ['belt', 'fastbelt'], crossbelt: ['belt', 'fastbelt', 'ultrabelt'], qasm: ['assembler'] };
 function canReplace(t, old) { return !!(old && REPLACE[t] && REPLACE[t].includes(old.t)); }
 // 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있다
 function canStack(t, old) {
@@ -325,6 +325,12 @@ function build(t, x, y, dir) {
     // 옮기던 물건은 그대로 이어받는다
     const keep = old.item ? { item: old.item, from: old.from, p: old.p } : null;
     if (keep) old.item = null;
+    // 기계를 윗단계로 바꿀 때(조립기 → 양자 조립기)는 레시피와 안의 재료를 이어받는다
+    let keepM = null;
+    if (!LOGI_T.has(old.t) && BUILD[old.t].recipes) {
+      keepM = { rec: old.rec, inv: old.inv, out: old.out, cur: old.cur, p: old.p, dir: old.dir };
+      old.inv = {}; old.out = []; old.cur = null;
+    }
     const keepSh = old.sh;
     if (keepSh != null) { old.sh = null; for (const k in BUILD.shaft.cost) G.stock[k] -= BUILD.shaft.cost[k]; }
     demolish(x, y);
@@ -334,6 +340,10 @@ function build(t, x, y, dir) {
     if (!e2 && keep && nb && t === 'crossbelt') nb[(keep.from & 1) ? 'xv' : 'xh'] = { it: keep.item, d: old.dir, p: keep.p };
     else if (!e2 && keep && nb) Object.assign(nb, keep);
     else if (keep) refund(keep.item, 1);
+    if (keepM) {
+      if (!e2 && nb) Object.assign(nb, keepM);
+      else { for (const k in keepM.inv) refund(k, keepM.inv[k]); keepM.out.forEach(it => refund(it, 1)); if (keepM.cur) for (const k in keepM.cur.in) refund(k, keepM.cur.in[k]); }
+    }
     return e2;
   }
   const c = BUILD[t].cost;
