@@ -149,6 +149,7 @@ function copyCost(list) {
 function copyCheck(list, dx, dy, r) {
   const chk = checkTargets(list, placeTargets(list, dx, dy, r), false);
   let err = chk && chk.err; const bad = chk ? chk.bad : [];
+  if (!err) { const h = list.find(b => BUILD[b.t].hidden); if (h) err = `${BUILD[h.t].n}는 지금 복사할 수 없어요`; }
   if (!err) {
     const c = copyCost(list);
     for (const k in c) if ((G.stock[k] || 0) < c[k]) { err = `재료 부족: ${itemName(k)} ${c[k].toLocaleString()}개 필요 (창고 ${(G.stock[k] || 0).toLocaleString()})`; break; }

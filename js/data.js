@@ -150,7 +150,7 @@ const BUILD = {
                 d: '고른 물건은 화살표 쪽으로, 나머지는 양옆으로 보냅니다. 섞인 컨베이어를 나눌 때 씁니다.' },
   chest:      { n: '창고 상자', cat: 'logi', cost: { iron_ingot: 8, stone: 4 }, out: true, store: 60,
                 d: '물건을 60개까지 쌓아 두었다가 화살표 쪽으로 차례대로 내보냅니다.' },
-  bigchest:   { n: '대형 창고 상자', cat: 'logi', cost: { credit: 300, steel_beam: 10 }, out: true, store: 600,
+  bigchest:   { n: '대형 창고 상자', cat: 'logi', hidden: true, cost: { credit: 300, steel_beam: 10 }, out: true, store: 600,
                 d: '크레딧으로 짓는 큰 상자. 물건을 600개까지 쌓아 두었다가 화살표 쪽으로 차례대로 내보냅니다.' },
   shaft:      { n: '축', cat: 'kin', cost: { iron_ingot: 1 }, line: true, kin: true,
                 d: '회전력을 축 방향으로만 전달합니다. 끌어서 길게 놓을 수 있어요.' },
@@ -237,7 +237,7 @@ const BUILD = {
                 d: '전선에 이으면 밤에 주변을 밝힙니다. 전력 2kW.' },
   tree:       { n: '나무', cat: 'deco', cost: { credit: 3 }, deco: true, d: '공장 사이에 그늘을 만듭니다.' },
   flowerbed:  { n: '화단', cat: 'deco', cost: { credit: 4, stone: 2 }, deco: true, d: '작은 꽃밭입니다.' },
-  monument:   { n: '기념비', cat: 'deco', size: 3, cost: { credit: 3000, concrete: 60, steel_beam: 40 }, deco: true,
+  monument:   { n: '기념비', cat: 'deco', hidden: true, size: 3, cost: { credit: 3000, concrete: 60, steel_beam: 40 }, deco: true,
                 d: '크레딧으로 세우는 3×3 기념비. 하나마다 공장 등급의 생산 가치가 10% 올라가요(최대 5개, +50%).' },
   flag:       { n: '깃발', cat: 'deco', cost: { credit: 10, iron_ingot: 1 }, deco: true, d: '바람에 날리는 공장 깃발입니다. 강풍이 불면 세게 펄럭여요.' },
   hub:        { n: '본부', cat: null, cost: {},
@@ -258,6 +258,7 @@ const ADV_MOD = {
   terminal:  { cost: { credit: 600 },  n: '고급 단말기', d: '꺼내기 속도 초당 8 → 16개' },
   droneport: { cost: { credit: 800 },  n: '장거리 드론', d: '보내기 범위 40 → 100칸, 한 번에 10 → 20개, 연료 보급 반경 10 → 20칸' },
 };
+const ADV_MOD_HIDDEN = true;   // 크레딧 고급 개조는 잠시 숨김(이미 개조한 건물은 그대로)
 const MONUMENT_BONUS = 0.1, MONUMENT_MAX = 5;
 const ROCKET = { rocket_part: 50, rocket_fuel: 50, core: 1 };
 

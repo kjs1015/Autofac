@@ -270,6 +270,7 @@ function origin(t, x, y) { const s = bsize(t); return s > 1 ? [x - (s >> 1), y -
 function canPlaceBig(t, x, y) {
   const s = bsize(t), [ox, oy] = origin(t, x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
+  if (BUILD[t].hidden) return '지금은 지을 수 없는 건물이에요';
   let ore = 0;
   for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
     const cx = ox + dx, cy = oy + dy;
@@ -290,6 +291,7 @@ function canPlace(t, x, y) {
   if (!inMap(x, y)) return '지도 밖이에요';
   const i = idx(x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
+  if (BUILD[t].hidden) return '지금은 지을 수 없는 건물이에요';
   if (G.terrain[i] === 1) return '물 위에는 지을 수 없어요';
   if (G.terrain[i] === 2) return '바위 위에는 지을 수 없어요';
   if (ruinAt(x, y)) return '유적이 있는 자리예요. 눌러서 고쳐 보세요';
@@ -609,7 +611,7 @@ const termSpeed = b => (b.ad ? 16 : 8);
 // 크레딧 고급 개조
 function doAdvMod(b) {
   const m = ADV_MOD[b.t];
-  if (!m || b.ad) return '개조할 수 없어요';
+  if (!m || b.ad || ADV_MOD_HIDDEN) return '개조할 수 없어요';
   for (const k in m.cost) if ((G.stock[k] || 0) < m.cost[k]) return `${itemName(k)} ${m.cost[k].toLocaleString()}개가 필요해요`;
   for (const k in m.cost) G.stock[k] -= m.cost[k];
   b.ad = 1; stat('advmods');

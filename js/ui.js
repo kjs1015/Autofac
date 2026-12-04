@@ -463,7 +463,7 @@ function renderBuildList() {
   const list = $('#buildList');
   list.innerHTML = '';
   for (const [k, def] of Object.entries(BUILD)) {
-    if (def.cat !== UI.cat) continue;
+    if (def.cat !== UI.cat || def.hidden) continue;   // 숨긴 건물은 목록에 안 보임(이미 지은 건 그대로)
     const locked = !G.unlocked.has(k);
     const btn = document.createElement('button');
     btn.className = 'bbtn' + (locked ? ' locked' : '') + (UI.tool === k ? ' on' : '');
@@ -825,7 +825,7 @@ function renderInspect() {
       }
       h += `<h3>보관 중 (${b.out.length}/${b.mode === 'recv' ? DRONE.recvBuffer : DRONE.buffer})</h3><div class="chips">${chips(countList(b.out))}</div>`;
     }
-    if (ADV_MOD[b.t]) {
+    if (ADV_MOD[b.t] && (b.ad || !ADV_MOD_HIDDEN)) {
       const m = ADV_MOD[b.t], ok = Object.keys(m.cost).every(k => (G.stock[k] || 0) >= m.cost[k]);
       h += b.ad ? `<h3>${m.n}</h3><p class="kv">개조 완료 · ${m.d}</p>`
         : `<h3>크레딧 고급 개조</h3><p class="kv">${m.n}: ${m.d}</p><div class="row tight"><button class="act ${ok ? 'go' : ''}" data-act="adv" ${ok ? '' : 'aria-disabled="true"'}>개조하기 · ${Object.entries(m.cost).map(([k, n]) => `${esc(itemName(k))} ${n.toLocaleString()}`).join(', ')}</button></div>`;
@@ -1198,7 +1198,6 @@ function helpSheet() {
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
-    <li><b>크레딧 쓰기.</b> 크레딧으로 <i>대형 창고 상자</i>(600칸)와 <i>기념비</i>(공장 등급 생산 가치 +10%씩, 최대 5개)를 지을 수 있어요. 원격 창고 단말기와 드론 기지는 정보창에서 <i>고급 개조</i>를 하면 더 빨라지고 멀리 가요.</li>
     <li><b>복사.</b> <i>복사</i>를 누르고 네모로 고른 뒤 끌면 같은 모양·방향·설정(레시피·필터·모드 등)으로 새로 지어요. 재료가 들고, 복사한 것을 또 끌면 계속 이어 붙일 수 있어요.</li>
     <li><b>통째로 옮기기.</b> <i>옮기기</i>를 누르고 끌어서 네모로 고른 뒤, 고른 곳을 끌면 건물들이 안의 물건·설정·전선까지 그대로 옮겨져요. <i>회전</i>을 누르면 고른 구역이 통째로 90° 돌아가요(복사는 돌려서 놓기). 재료는 들지 않고 되돌리기도 돼요.</li>
     <li><b>창고에서 꺼내 쓰기와 원격 단말기.</b> 본부 바로 옆에 <i>본부 출구</i>를 놓고 물건을 고르면 창고의 물건을 컨베이어로 꺼내 보내요. <i>원격 창고 단말기</i>는 지도 어디서나 납품하거나 꺼낼 수 있어서 본부까지 라인을 끌고 올 필요가 없어요. <i>초고속 컨베이어</i>는 초당 8개를 옮겨요.</li>

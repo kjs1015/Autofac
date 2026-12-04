@@ -174,7 +174,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
       moveOk, qasmOk, copyOk, rotOk,
       creditOk: (() => { G.stock.credit = 1e5; const e1 = build('bigchest', X + 21, Y + 1, 0); const e2 = build('monument', X + 7, Y + 10, 0);
         build('terminal', X + 21, Y + 3, 0); const t = at(X + 21, Y + 3); const e3 = doAdvMod(t);
-        return !e1 && !e2 && !e3 && BUILD[at(X + 21, Y + 1).t].store === 600 && monumentMul() > 1 && termSpeed(t) === 16 && encodeBuilding(t)[4].ad === 1; })(),
+        return !!e1 && !!e2 && !!e3 && !t.ad && termSpeed(t) === 8; })(),
       flowOk: flowPerMin('c', 'iron_ore') > 0 && typeof stockDeltaPerMin('iron_ore') === 'number'
         && (() => { const d0 = stockDeltaPerMin('stone'); build('chest', X + 20, Y + 1, 0); demolish(X + 20, Y + 1); build('chest', X + 20, Y + 1, 0); return Math.abs(stockDeltaPerMin('stone') - d0) < 1e-9; })(),
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
@@ -190,7 +190,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('복사 (설정 그대로·재료 차감·모자라면 거부)', bugs.copyOk);
   check('고른 구역 돌리기·돌려서 복사·되돌리기', bugs.rotOk);
   check('창고 분당 생산·소비·재고 증감 집계', bugs.flowOk);
-  check('크레딧: 대형 창고 상자·기념비·고급 개조', bugs.creditOk);
+  check('숨긴 크레딧 건물·개조는 새로 못 함', bugs.creditOk);
 
   // 4) 저장
   const save = await page.evaluate(async () => {
