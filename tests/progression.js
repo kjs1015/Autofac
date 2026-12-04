@@ -172,7 +172,8 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
       moveOk, qasmOk, copyOk, rotOk,
-      flowOk: flowPerMin('c', 'iron_ore') > 0 && typeof stockDeltaPerMin('iron_ore') === 'number',
+      flowOk: flowPerMin('c', 'iron_ore') > 0 && typeof stockDeltaPerMin('iron_ore') === 'number'
+        && (() => { const d0 = stockDeltaPerMin('stone'); build('chest', X + 20, Y + 1, 0); demolish(X + 20, Y + 1); build('chest', X + 20, Y + 1, 0); return Math.abs(stockDeltaPerMin('stone') - d0) < 1e-9; })(),
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
       manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
     };

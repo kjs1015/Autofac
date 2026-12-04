@@ -1142,7 +1142,7 @@ function stockRows() {
 }
 function stockSheet() {
   openSheet(`<h2>창고</h2><p class="desc">건물을 지을 때 이 재료를 씁니다. 철거하면 재료를 모두 돌려받아요.
-    분당 수치는 최근 1분 기준이에요. <b>생산</b>은 공장 전체 기계·드릴이 만든 양, <b>소비</b>는 기계가 재료와 연료로 쓴 양, <b>재고 증감</b>은 창고 보유량이 실제로 늘거나 준 양이에요.</p>
+    분당 수치는 최근 1분 기준이에요. <b>생산</b>은 공장 전체 기계·드릴이 만든 양, <b>소비</b>는 기계가 재료와 연료로 쓴 양, <b>재고 증감</b>은 납품·원격 단말기로 들어온 양에서 꺼내 쓴 양을 뺀 창고 흐름이에요(건설·철거·업그레이드·연구에 쓰거나 돌려받은 재료는 빼고 셈).</p>
     <div class="tblwrap"><table class="tbl stocktbl"><thead><tr><th>아이템</th><th>보유</th><th>분당 생산</th><th>분당 소비</th><th>재고 증감</th><th>분당 납품</th><th>누적 납품</th></tr></thead><tbody id="stockBody">${stockRows()}</tbody></table></div>`, 'stock');
 }
 // 창고 창이 열려 있으면 숫자만 새로 고친다(스크롤 유지)

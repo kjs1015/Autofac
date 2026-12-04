@@ -119,8 +119,8 @@ function genMapV2(seed) {
 
 // ── 생산·소비 집계 (저장하지 않음) ────────────────────────
 // 기계가 만든 양(p), 재료·연료로 쓴 양(c)을 10초 칸으로 모으고, 창고 재고도 10초마다 찍어 둔다.
-const FLOW = { cur: { p: {}, c: {} }, buckets: [], snaps: [], t: 0 };
-function flowReset() { FLOW.cur = { p: {}, c: {} }; FLOW.buckets = []; FLOW.snaps = []; FLOW.t = 0; }
+const FLOW = { cur: { p: {}, c: {}, b: {} }, buckets: [], snaps: [], t: 0, depth: 0 };
+function flowReset() { FLOW.cur = { p: {}, c: {}, b: {} }; FLOW.buckets = []; FLOW.snaps = []; FLOW.t = 0; }
 const flowP = (k, n) => { FLOW.cur.p[k] = (FLOW.cur.p[k] || 0) + (n || 1); };
 const flowC = (k, n) => { FLOW.cur.c[k] = (FLOW.cur.c[k] || 0) + (n || 1); };
 function flowTick(dt) {
@@ -129,7 +129,7 @@ function flowTick(dt) {
   if (FLOW.t >= 10) {
     FLOW.buckets.push(FLOW.cur); if (FLOW.buckets.length > 6) FLOW.buckets.shift();
     FLOW.snaps.push(Object.assign({}, G.stock)); if (FLOW.snaps.length > 7) FLOW.snaps.shift();
-    FLOW.cur = { p: {}, c: {} }; FLOW.t = 0;
+    FLOW.cur = { p: {}, c: {}, b: {} }; FLOW.t = 0;
   }
 }
 // 최근 1분 동안의 분당 생산(kind 'p')·소비('c')
@@ -144,7 +144,25 @@ function stockDeltaPerMin(item) {
   const old = FLOW.snaps[0];
   const span = (FLOW.snaps.length - 1) * 10 + FLOW.t;
   if (!old || span < 5) return null;
-  return ((G.stock[item] || 0) - (old[item] || 0)) * 60 / span;
+  // 건설·철거·업그레이드·연구로 바뀐 양은 빼고 공장 흐름만 본다
+  let built = FLOW.cur.b[item] || 0;
+  for (const b of FLOW.buckets) built += (b.b && b.b[item]) || 0;
+  return ((G.stock[item] || 0) - (old[item] || 0) - built) * 60 / span;
+}
+// fn 안에서 바뀐 창고 재고를 '건설 몫'으로 따로 적는다 (재고 증감에서 뺌)
+function flowExclude(fn) {
+  return function (...args) {
+    if (FLOW.depth++) { try { return fn.apply(this, args); } finally { FLOW.depth--; } }
+    const before = Object.assign({}, G.stock);
+    try { return fn.apply(this, args); }
+    finally {
+      FLOW.depth--;
+      for (const k of new Set([...Object.keys(before), ...Object.keys(G.stock)])) {
+        const d = (G.stock[k] || 0) - (before[k] || 0);
+        if (d) FLOW.cur.b[k] = (FLOW.cur.b[k] || 0) + d;
+      }
+    }
+  };
 }
 
 // ── 새 게임 ──────────────────────────────────────────────

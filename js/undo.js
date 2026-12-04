@@ -74,3 +74,15 @@ function undoLast() {
   UNDO.busy = false;
   return failed ? `되돌렸어요. 재료가 모자라거나 자리가 막혀 ${failed}개는 되돌리지 못했어요` : null;
 }
+
+// 건설로 바뀐 재고는 창고의 '재고 증감'에 넣지 않는다
+build = flowExclude(build);
+demolish = flowExclude(demolish);
+copyBuildings = flowExclude(copyBuildings);
+doUpgrade = flowExclude(doUpgrade);
+repairRuin = flowExclude(repairRuin);
+undoLast = flowExclude(undoLast);
+beginResearch = flowExclude(beginResearch);
+startResearch = flowExclude(startResearch);
+cancelResearch = flowExclude(cancelResearch);
+removeFloor = flowExclude(removeFloor);
