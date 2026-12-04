@@ -150,6 +150,8 @@ const BUILD = {
                 d: '고른 물건은 화살표 쪽으로, 나머지는 양옆으로 보냅니다. 섞인 컨베이어를 나눌 때 씁니다.' },
   chest:      { n: '창고 상자', cat: 'logi', cost: { iron_ingot: 8, stone: 4 }, out: true, store: 60,
                 d: '물건을 60개까지 쌓아 두었다가 화살표 쪽으로 차례대로 내보냅니다.' },
+  bigchest:   { n: '대형 창고 상자', cat: 'logi', cost: { credit: 300, steel_beam: 10 }, out: true, store: 600,
+                d: '크레딧으로 짓는 큰 상자. 물건을 600개까지 쌓아 두었다가 화살표 쪽으로 차례대로 내보냅니다.' },
   shaft:      { n: '축', cat: 'kin', cost: { iron_ingot: 1 }, line: true, kin: true,
                 d: '회전력을 축 방향으로만 전달합니다. 끌어서 길게 놓을 수 있어요.' },
   gearbox:    { n: '기어박스', cat: 'kin', cost: { iron_ingot: 3 }, kin: true,
@@ -235,6 +237,8 @@ const BUILD = {
                 d: '전선에 이으면 밤에 주변을 밝힙니다. 전력 2kW.' },
   tree:       { n: '나무', cat: 'deco', cost: { credit: 3 }, deco: true, d: '공장 사이에 그늘을 만듭니다.' },
   flowerbed:  { n: '화단', cat: 'deco', cost: { credit: 4, stone: 2 }, deco: true, d: '작은 꽃밭입니다.' },
+  monument:   { n: '기념비', cat: 'deco', size: 3, cost: { credit: 3000, concrete: 60, steel_beam: 40 }, deco: true,
+                d: '크레딧으로 세우는 3×3 기념비. 하나마다 공장 등급의 생산 가치가 10% 올라가요(최대 5개, +50%).' },
   flag:       { n: '깃발', cat: 'deco', cost: { credit: 10, iron_ingot: 1 }, deco: true, d: '바람에 날리는 공장 깃발입니다. 강풍이 불면 세게 펄럭여요.' },
   hub:        { n: '본부', cat: null, cost: {},
                 d: '들어온 물건은 모두 창고에 쌓이고 목표 납품으로 집계됩니다.' },
@@ -249,6 +253,12 @@ const WORLDS = {
   home: { n: '고향 행성', hub: '본부' },
   red:  { n: '붉은 행성', hub: '전초기지' },
 };
+// 크레딧 고급 개조 (원격 창고 단말기 · 드론 기지)
+const ADV_MOD = {
+  terminal:  { cost: { credit: 600 },  n: '고급 단말기', d: '꺼내기 속도 초당 8 → 16개' },
+  droneport: { cost: { credit: 800 },  n: '장거리 드론', d: '보내기 범위 40 → 100칸, 한 번에 10 → 20개, 연료 보급 반경 10 → 20칸' },
+};
+const MONUMENT_BONUS = 0.1, MONUMENT_MAX = 5;
 const ROCKET = { rocket_part: 50, rocket_fuel: 50, core: 1 };
 
 // ── 메가 프로젝트 (엔딩 뒤) ──────────────────────────────
@@ -311,7 +321,7 @@ const GOALS = [
   { id: 'precision', t: '정밀 부품', need: { circuit: 160, glass: 120 }, rate: { circuit: 20, glass: 15 },
     unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport', 'accu'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
-  { id: 'steel', t: '강철 시대', need: { steel: 240, steel_beam: 120 }, rate: { steel: 30, steel_beam: 15 }, unlock: ['rail', 'station', 'excavator', 'ultrabelt'],
+  { id: 'steel', t: '강철 시대', need: { steel: 240, steel_beam: 120 }, rate: { steel: 30, steel_beam: 15 }, unlock: ['rail', 'station', 'excavator', 'ultrabelt', 'bigchest', 'monument'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
   { id: 'motor', t: '모터 라인', need: { motor: 120 }, rate: { motor: 15 }, unlock: ['pumpjack', 'oilpipe', 'refinery', 'turbine'],
     d: '톱니·회로·구리선을 한 조립기로 모아 모터를 만드세요.' },

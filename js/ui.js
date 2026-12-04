@@ -555,6 +555,7 @@ function achSheet() {
   openSheet(`<h2>공장 등급과 업적</h2>
     <p class="desc">등급은 최근 5분 동안 본부에 납품한 물건의 가치로 매겨요. 고급 부품일수록 가치가 큽니다.</p>
     <dl class="saveinfo"><dt>지금 생산 가치</dt><dd>분당 ${Math.round(v).toLocaleString()} · ${GRADES[gi].n}</dd>
+      <dt>기념비</dt><dd>${monumentCount()}개 · 생산 가치 +${Math.round((monumentMul() - 1) * 100)}% (최대 ${MONUMENT_MAX}개)</dd>
       <dt>다음 등급</dt><dd>${next ? `${next.n} (분당 ${next.min.toLocaleString()})` : '최고 등급이에요'}</dd></dl>
     <ul class="grades">${grades}</ul>
     <h3 class="sh">업적 ${got} / ${ACHIEVEMENTS.length}</h3>
@@ -811,18 +812,23 @@ function renderInspect() {
         <button class="act ${b.mode === 'fuel' ? 'on' : ''}" data-act="dmode" data-id="fuel">연료 보급</button></div>`;
       if (b.mode === 'send') {
         const ports = recvPorts(b), cur = droneTarget(b);
-        h += `<h3>보낼 곳 (${DRONE.range}칸 안의 받기 기지)</h3>` + (ports.length
+        h += `<h3>보낼 곳 (${droneRange(b)}칸 안의 받기 기지)</h3>` + (ports.length
           ? `<div class="targets">${ports.slice(0, 8).map(p => `<button class="act ${cur === p ? 'on' : ''}" data-act="dtgt" data-id="${p.x},${p.y}">${Math.round(tileDist(p, b))}칸 떨어진 기지</button>`).join('')}</div>`
           : `<p class="kv"><em>근처에 받기 기지가 없어요. 다른 드론 기지를 받기로 바꿔 주세요.</em></p>`);
       } else if (b.mode === 'fuel') {
-        const n = G.list.filter(o => BURNERS.has(o.t) && tileDist(o, b) <= DRONE.fuelRange).length;
-        h += `<p class="kv">${DRONE.fuelRange}칸 안의 석탄 기계 <b>${n}</b>대 · 기지 석탄 <b>${b.out.length}</b> · 창고 석탄 <b>${G.stock.coal || 0}</b></p>`;
+        const n = G.list.filter(o => BURNERS.has(o.t) && tileDist(o, b) <= fuelRange(b)).length;
+        h += `<p class="kv">${fuelRange(b)}칸 안의 석탄 기계 <b>${n}</b>대 · 기지 석탄 <b>${b.out.length}</b> · 창고 석탄 <b>${G.stock.coal || 0}</b></p>`;
       }
       if (b.mode !== 'recv') {
         h += `<h3>드론 ${(b.drones || []).length}대</h3><ul class="drones">` + (b.drones || []).map((d, i) =>
           `<li><span>드론 ${i + 1}</span><span>${{ home: '기지', go: '배달 중', back: '돌아오는 중' }[d.st]}</span><span class="batt"><b style="width:${Math.round(d.charge)}%"></b></span><span>${Math.round(d.charge)}%</span></li>`).join('') + `</ul>`;
       }
       h += `<h3>보관 중 (${b.out.length}/${b.mode === 'recv' ? DRONE.recvBuffer : DRONE.buffer})</h3><div class="chips">${chips(countList(b.out))}</div>`;
+    }
+    if (ADV_MOD[b.t]) {
+      const m = ADV_MOD[b.t], ok = Object.keys(m.cost).every(k => (G.stock[k] || 0) >= m.cost[k]);
+      h += b.ad ? `<h3>${m.n}</h3><p class="kv">개조 완료 · ${m.d}</p>`
+        : `<h3>크레딧 고급 개조</h3><p class="kv">${m.n}: ${m.d}</p><div class="row tight"><button class="act ${ok ? 'go' : ''}" data-act="adv" ${ok ? '' : 'aria-disabled="true"'}>개조하기 · ${Object.entries(m.cost).map(([k, n]) => `${esc(itemName(k))} ${n.toLocaleString()}`).join(', ')}</button></div>`;
     }
     if (b.t === 'station') {
       h += `<h3>역 종류</h3><div class="row tight">
@@ -852,7 +858,7 @@ function renderInspect() {
       if (b.mode !== 'out') h += `<p class="kv">컨베이어로 들어온 물건을 바로 창고로 보내요. 본부에 넣은 것과 같이 목표·의뢰 납품으로 세요.</p>`;
     }
     if (b.t === 'hubout' || (b.t === 'terminal' && b.mode === 'out')) {
-      const have = b.fi ? (G.stock[b.fi] || 0) : 0, spd = b.t === 'terminal' ? 8 : 2 * beltMul();
+      const have = b.fi ? (G.stock[b.fi] || 0) : 0, spd = b.t === 'terminal' ? termSpeed(b) : 2 * beltMul();
       h += `<h3>꺼낼 물건</h3><div class="picks">` +
         REAL_ITEMS.filter(k => (G.stock[k] || 0) > 0 || b.fi === k).map(k => `<button class="pk ${b.fi === k ? 'on' : ''}" data-act="pick" data-id="${k}" aria-label="${esc(itemName(k))}"><canvas data-item="${k}" data-s="24"></canvas><span>${esc(itemName(k))}<br><small>${(G.stock[k] || 0).toLocaleString()}</small></span></button>`).join('') +
         `</div><h3>창고에 남길 개수</h3><div class="row tight">${[0, 50, 100, 500, 1000].map(n => `<button class="act ${(b.kp || 0) === n ? 'on' : ''}" data-act="keep" data-id="${n}">${n ? n.toLocaleString() + '개 남김' : '모두 꺼냄'}</button>`).join('')}</div>
@@ -1083,6 +1089,7 @@ function setupInspect() {
       case 'tptgt': b.tgt = a.dataset.id; renderInspect(); break;
       case 'dmode': setDroneMode(b, a.dataset.id); renderInspect(); break;
       case 'dtgt': b.tgt = a.dataset.id; renderInspect(); break;
+      case 'adv': { const err = doAdvMod(b); toast(err || `${ADV_MOD[b.t].n}로 개조했어요`, err ? 'bad' : 'good'); refreshAffordable(); renderInspect(); break; }
       case 'mode': if (b.mode !== a.dataset.id) { resetCart(b); b.mode = a.dataset.id; b.cart = null; G.dirty = true; } renderInspect(); break;
       case 'repair': {
         const err = repairRuin(b.ruin);
@@ -1191,6 +1198,7 @@ function helpSheet() {
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
+    <li><b>크레딧 쓰기.</b> 크레딧으로 <i>대형 창고 상자</i>(600칸)와 <i>기념비</i>(공장 등급 생산 가치 +10%씩, 최대 5개)를 지을 수 있어요. 원격 창고 단말기와 드론 기지는 정보창에서 <i>고급 개조</i>를 하면 더 빨라지고 멀리 가요.</li>
     <li><b>복사.</b> <i>복사</i>를 누르고 네모로 고른 뒤 끌면 같은 모양·방향·설정(레시피·필터·모드 등)으로 새로 지어요. 재료가 들고, 복사한 것을 또 끌면 계속 이어 붙일 수 있어요.</li>
     <li><b>통째로 옮기기.</b> <i>옮기기</i>를 누르고 끌어서 네모로 고른 뒤, 고른 곳을 끌면 건물들이 안의 물건·설정·전선까지 그대로 옮겨져요. <i>회전</i>을 누르면 고른 구역이 통째로 90° 돌아가요(복사는 돌려서 놓기). 재료는 들지 않고 되돌리기도 돼요.</li>
     <li><b>창고에서 꺼내 쓰기와 원격 단말기.</b> 본부 바로 옆에 <i>본부 출구</i>를 놓고 물건을 고르면 창고의 물건을 컨베이어로 꺼내 보내요. <i>원격 창고 단말기</i>는 지도 어디서나 납품하거나 꺼낼 수 있어서 본부까지 라인을 끌고 올 필요가 없어요. <i>초고속 컨베이어</i>는 초당 8개를 옮겨요.</li>

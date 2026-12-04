@@ -101,8 +101,10 @@ function valuePerMin() {
   const add = o => { for (const k in o) v += o[k] * itemValue(k); };
   add(R.cur); R.buckets.forEach(add);
   const span = R.buckets.length * 10 + R.t;
-  return span > 20 ? v * 60 / span : 0;
+  return span > 20 ? v * 60 / span * monumentMul() : 0;
 }
+function monumentCount() { let n = 0; for (const b of G.list) if (b.t === 'monument') n++; return n; }
+function monumentMul() { return 1 + MONUMENT_BONUS * Math.min(MONUMENT_MAX, monumentCount()); }
 function gradeIndex(v) {
   let g = 0;
   GRADES.forEach((x, i) => { if (v >= x.min) g = i; });
@@ -461,6 +463,7 @@ function doUpgrade(b) {
 }
 function refundUpgrades(b) {
   for (let l = 2; l <= (b.lv || 1); l++) { const c = UPGRADE_COST[l]; for (const k in c) refund(k, c[k]); }
+  if (b.ad && ADV_MOD[b.t]) for (const k in ADV_MOD[b.t].cost) refund(k, ADV_MOD[b.t].cost[k]);
 }
 
 // ── 바닥 ─────────────────────────────────────────────────

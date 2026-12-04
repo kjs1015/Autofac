@@ -21,6 +21,9 @@ const BURNERS = new Set(['furnace', 'steam', 'coalgen', 'turbine']);
 const tileDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function droneCount(b) { return 1 + resLevel('drone'); }
+const droneRange = b => (b.ad ? 100 : DRONE.range);
+const droneLoad = b => (b.ad ? 20 : DRONE.load);
+const fuelRange = b => (b.ad ? 20 : DRONE.fuelRange);
 
 function ensureDrones(b) {
   if (!Array.isArray(b.drones)) b.drones = [];
@@ -32,14 +35,14 @@ function ensureDrones(b) {
 }
 
 function recvPorts(b) {
-  return G.list.filter(o => o.t === 'droneport' && o.mode === 'recv' && o !== b && tileDist(o, b) <= DRONE.range)
+  return G.list.filter(o => o.t === 'droneport' && o.mode === 'recv' && o !== b && tileDist(o, b) <= droneRange(b))
     .sort((p, q) => tileDist(p, b) - tileDist(q, b));
 }
 function droneTarget(b) {
   if (b.tgt) {
     const [x, y] = b.tgt.split(',').map(Number);
     const t = at(x, y);
-    if (t && t.t === 'droneport' && t.mode === 'recv' && tileDist(t, b) <= DRONE.range) return t;
+    if (t && t.t === 'droneport' && t.mode === 'recv' && tileDist(t, b) <= droneRange(b)) return t;
   }
   const near = recvPorts(b)[0];
   return near || null;
@@ -76,7 +79,7 @@ function dronePortTick(b, dt) {
         const need = tileDist(b, target) * 2 * DRONE.drain + 5;
         if (d.charge < need) continue;
         if (target.out.length >= DRONE.recvBuffer) continue;
-        d.items = b.out.splice(0, DRONE.load);
+        d.items = b.out.splice(0, droneLoad(b));
         d.tx = target.x; d.ty = target.y; d.st = 'go';
       } else if (b.mode === 'fuel') {
         const job = findFuelJob(b);
@@ -125,7 +128,7 @@ function findFuelJob(b) {
     if (!BURNERS.has(o.t) || o.fuel >= (o.t === 'turbine' ? 16 : 4)) continue;
     if (o._claimed && G.time - o._claimed < 6) continue;
     const dist = tileDist(o, b);
-    if (dist > DRONE.fuelRange || dist >= bd) continue;
+    if (dist > fuelRange(b) || dist >= bd) continue;
     best = o; bd = dist;
   }
   return best;

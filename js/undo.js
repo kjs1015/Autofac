@@ -86,3 +86,4 @@ beginResearch = flowExclude(beginResearch);
 startResearch = flowExclude(startResearch);
 cancelResearch = flowExclude(cancelResearch);
 removeFloor = flowExclude(removeFloor);
+doAdvMod = flowExclude(doAdvMod);

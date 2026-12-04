@@ -567,17 +567,36 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#6fb3d9'); }
       break;
     }
-    case 'chest': {
-      casing(ctx, '#5b4a33', '#2b2218');
+    case 'chest': case 'bigchest': {
+      const big = b.t === 'bigchest';
+      casing(ctx, big ? '#3e4f5c' : '#5b4a33', big ? '#1b242b' : '#2b2218');
       ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(4, 15); ctx.lineTo(36, 15); ctx.moveTo(4, 27); ctx.lineTo(36, 27); ctx.stroke();
       ctx.fillStyle = PAL.brass; ctx.fillRect(17, 12, 6, 6);
+      if (big) { ctx.fillStyle = '#f2c14e'; ctx.fillRect(6, 6, 4, 4); ctx.fillRect(30, 6, 4, 4); }
       if (!icon) {
-        const fill = Math.min(1, b.out.length / BUILD.chest.store);
+        const fill = Math.min(1, b.out.length / BUILD[b.t].store);
         ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(8, 31, 24, 3);
         ctx.fillStyle = '#e9b949'; ctx.fillRect(8, 31, 24 * fill, 3);
       }
       outArrow(ctx, b.dir);
+      break;
+    }
+    case 'monument': {
+      // 3×3: 받침 + 오벨리스크 + 톱니 문양
+      ctx.fillStyle = '#5c5a52'; rr(ctx, 6, 82, 108, 32, 4); ctx.fill();
+      ctx.fillStyle = '#77736a'; rr(ctx, 16, 70, 88, 16, 3); ctx.fill();
+      ctx.fillStyle = '#d9d2bd';
+      ctx.beginPath(); ctx.moveTo(46, 72); ctx.lineTo(52, 14); ctx.lineTo(60, 4); ctx.lineTo(68, 14); ctx.lineTo(74, 72); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#b8b09a';
+      ctx.beginPath(); ctx.moveTo(60, 4); ctx.lineTo(68, 14); ctx.lineTo(74, 72); ctx.lineTo(60, 72); ctx.closePath(); ctx.fill();
+      ctx.save(); ctx.translate(60, 40); if (!icon) ctx.rotate(G.time * 0.4);
+      ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.stroke();
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.lineTo(Math.cos(a) * 11, Math.sin(a) * 11); ctx.stroke(); }
+      ctx.restore();
+      ctx.fillStyle = '#f2c14e'; ctx.font = '700 11px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('AUTOFAC', 60, 103); ctx.textAlign = 'left';
       break;
     }
     case 'filter': {
@@ -785,7 +804,7 @@ function drawBuilding(ctx, b, icon) {
     }
     case 'droneport': {
       const col = { send: '#3b5566', recv: '#4a3b5a', fuel: '#5a4433' }[b.mode] || '#3b5566';
-      casing(ctx, col, '#1a1f22');
+      casing(ctx, col, b.ad ? '#f2c14e' : '#1a1f22');
       ctx.strokeStyle = '#e8e2cc'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(20, 20, 11, 0, 7); ctx.stroke();
       ctx.fillStyle = '#e8e2cc'; ctx.font = '700 12px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
@@ -929,7 +948,7 @@ function drawBuilding(ctx, b, icon) {
       break;
     }
     case 'terminal': {
-      casing(ctx, b.mode === 'out' ? '#3a4a5a' : '#3a5a48', '#172029');
+      casing(ctx, b.mode === 'out' ? '#3a4a5a' : '#3a5a48', b.ad ? '#f2c14e' : '#172029');
       ctx.fillStyle = '#0f1a20'; rr(ctx, 8, 8, 24, 18, 3); ctx.fill();
       const on = icon || b.st !== 'nopower';
       ctx.fillStyle = on ? (b.mode === 'out' ? '#6fb3d9' : '#7cc17f') : '#3a4448';

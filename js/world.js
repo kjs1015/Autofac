@@ -605,6 +605,16 @@ function hubOutTick(b, dt) {
 
 // ── 원격 창고 단말기 ─────────────────────────────────────
 // mode 'in'(기본): 받은 물건을 창고로 / 'out': 고른 물건을 창고에서 꺼내 화살표 쪽으로
+const termSpeed = b => (b.ad ? 16 : 8);
+// 크레딧 고급 개조
+function doAdvMod(b) {
+  const m = ADV_MOD[b.t];
+  if (!m || b.ad) return '개조할 수 없어요';
+  for (const k in m.cost) if ((G.stock[k] || 0) < m.cost[k]) return `${itemName(k)} ${m.cost[k].toLocaleString()}개가 필요해요`;
+  for (const k in m.cost) G.stock[k] -= m.cost[k];
+  b.ad = 1; stat('advmods');
+  return null;
+}
 function terminalTick(b, dt) {
   const power = elecRatio(b);
   if (power <= 0) { b.st = 'nopower'; return; }
@@ -613,7 +623,7 @@ function terminalTick(b, dt) {
   if (!b.fi) { b.st = 'idle'; return; }
   if (!front || front.t === 'hub' || front.t === 'terminal') { b.st = 'full'; return; }
   if ((G.stock[b.fi] || 0) <= (b.kp || 0)) { b.st = 'idle'; return; }
-  b.p = Math.min(2, (b.p || 0) + dt * 8 * power);
+  b.p = Math.min(2, (b.p || 0) + dt * termSpeed(b) * power);
   if (b.p < 1) { b.st = 'work'; return; }
   if (insert(front, b.fi, b.dir)) {
     b.p -= 1; G.stock[b.fi]--;
@@ -908,7 +918,7 @@ function insert(t, item, fromDir) {
 // 같은 종류의 기계가 나란히 붙어 있으면 그 기계들을 통과해서 너머로 내보낸다
 const PASS_THROUGH = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'alloy', 'assembler', 'refinery', 'mixer']);
 // 물건을 받아 옮기는 물류 블럭: 앞에 있으면 꽉 찼어도 넘지 않고 기다린다
-const LOGI_T = new Set(['belt', 'fastbelt', 'ultrabelt', 'terminal', 'crossbelt', 'ubelt', 'manifold', 'splitter', 'filter', 'chest', 'hub',
+const LOGI_T = new Set(['belt', 'fastbelt', 'ultrabelt', 'terminal', 'crossbelt', 'ubelt', 'manifold', 'splitter', 'filter', 'chest', 'bigchest', 'hub',
   'station', 'droneport', 'telepad']);
 // 이 건물이 (지금은 꽉 찼더라도) 이 물건을 받는 건물인지
 function usesItem(t, item) {
@@ -1163,7 +1173,7 @@ function tick(dt) {
           }
         }
         break;
-      case 'chest':
+      case 'chest': case 'bigchest':
         if (b.out.length && pushOut(b, b.out[0])) b.out.shift();
         break;
       case 'drill': drillTick(b, dt, kinSpeed(b)); break;
