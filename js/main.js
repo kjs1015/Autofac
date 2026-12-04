@@ -113,7 +113,7 @@
     })();
 
     let alertAcc = 0;
-    let last = performance.now(), acc = 0, uiAcc = 0, saveAcc = 0, cloudAcc = 0;
+    let last = performance.now(), acc = 0, uiAcc = 0, stockAcc = 0, saveAcc = 0, cloudAcc = 0;
     const STEP = 1 / 20;
     function frame(now) {
       const dt = Math.min(0.25, (now - last) / 1000);
@@ -129,6 +129,7 @@
         renderGoal();
         renderStatus();
         if (sheetKind === 'research') updateResearchProgress();
+        if (sheetKind === 'stock' && ++stockAcc % 3 === 0) updateStockSheet();
         refreshAffordable();
         if (UI.sel) renderInspect();
       }

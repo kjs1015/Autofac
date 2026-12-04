@@ -117,6 +117,36 @@ function genMapV2(seed) {
   return { hubX: 55, hubY: 55 };
 }
 
+// ── 생산·소비 집계 (저장하지 않음) ────────────────────────
+// 기계가 만든 양(p), 재료·연료로 쓴 양(c)을 10초 칸으로 모으고, 창고 재고도 10초마다 찍어 둔다.
+const FLOW = { cur: { p: {}, c: {} }, buckets: [], snaps: [], t: 0 };
+function flowReset() { FLOW.cur = { p: {}, c: {} }; FLOW.buckets = []; FLOW.snaps = []; FLOW.t = 0; }
+const flowP = (k, n) => { FLOW.cur.p[k] = (FLOW.cur.p[k] || 0) + (n || 1); };
+const flowC = (k, n) => { FLOW.cur.c[k] = (FLOW.cur.c[k] || 0) + (n || 1); };
+function flowTick(dt) {
+  if (!FLOW.snaps.length) FLOW.snaps.push(Object.assign({}, G.stock));
+  FLOW.t += dt;
+  if (FLOW.t >= 10) {
+    FLOW.buckets.push(FLOW.cur); if (FLOW.buckets.length > 6) FLOW.buckets.shift();
+    FLOW.snaps.push(Object.assign({}, G.stock)); if (FLOW.snaps.length > 7) FLOW.snaps.shift();
+    FLOW.cur = { p: {}, c: {} }; FLOW.t = 0;
+  }
+}
+// 최근 1분 동안의 분당 생산(kind 'p')·소비('c')
+function flowPerMin(kind, item) {
+  let n = FLOW.cur[kind][item] || 0;
+  for (const b of FLOW.buckets) n += b[kind][item] || 0;
+  const span = FLOW.buckets.length * 10 + FLOW.t;
+  return span > 5 ? n * 60 / span : 0;
+}
+// 최근 1분 동안 창고 재고가 분당 얼마나 늘었는지(줄면 음수). 아직 잴 수 없으면 null
+function stockDeltaPerMin(item) {
+  const old = FLOW.snaps[0];
+  const span = (FLOW.snaps.length - 1) * 10 + FLOW.t;
+  if (!old || span < 5) return null;
+  return ((G.stock[item] || 0) - (old[item] || 0)) * 60 / span;
+}
+
 // ── 새 게임 ──────────────────────────────────────────────
 function resetState() {
   G.grid = new Array(G.W * G.H).fill(null);
@@ -126,6 +156,7 @@ function resetState() {
   G.flags = {}; G.settings = {};
   G.playTime = 0; G.time = 0; G.fx = []; G.dirty = true;
   G.rate = { buckets: [], cur: {}, t: 0 };
+  flowReset();
   G.rev = 0; G.savedAt = 0;
   G.extra = {}; G.orphans = [];
   G.floor = new Uint8Array(G.W * G.H);
@@ -592,7 +623,7 @@ function excavatorTick(b, dt) {
   if (power <= 0) { b.st = 'nopower'; return; }
   b.st = 'work';
   b.p += dt * Math.min(4.5, ores.length * 0.5) * power * lvMul(b);
-  while (b.p >= 1 && b.out.length < 6) { b.p -= 1; b.rr = (b.rr + 1) % ores.length; b.out.push(ores[b.rr]); }
+  while (b.p >= 1 && b.out.length < 6) { b.p -= 1; b.rr = (b.rr + 1) % ores.length; b.out.push(ores[b.rr]); flowP(ores[b.rr]); }
 }
 
 // ── 순간이동 패드 ────────────────────────────────────────
@@ -951,13 +982,13 @@ function machineTick(b, dt, speed) {
     if (b.out.length >= 4) { b.st = 'full'; return; }
     const r = findRecipe(b);
     if (!r) { b.st = 'idle'; return; }
-    for (const k in r.in) b.inv[k] -= r.in[k];
+    for (const k in r.in) { b.inv[k] -= r.in[k]; flowC(k, r.in[k]); }
     b.cur = { in: r.in, out: r.out, t: r.t };
     b.p = 0;
   }
   if (b.t === 'furnace') {
     shareFuel(b, dt);
-    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += def.fuel * fuelMul(); }
+    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; flowC(def.fuelItem || 'coal'); b.burn += def.fuel * fuelMul(); }
     speed = b.burn > 0 ? 1 : 0;
     if (speed > 0) b.burn = Math.max(0, b.burn - dt);
     if (!speed) { b.st = 'nofuel'; return; }
@@ -966,7 +997,7 @@ function machineTick(b, dt, speed) {
   b.st = 'work';
   b.p += dt * speed * (def.mul || 1) * lvMul(b) / b.cur.t;
   if (b.p >= 1) {
-    for (const k in b.cur.out) for (let i = 0; i < b.cur.out[k]; i++) b.out.push(k);
+    for (const k in b.cur.out) { for (let i = 0; i < b.cur.out[k]; i++) b.out.push(k); flowP(k, b.cur.out[k]); }
     b.cur = null; b.p = 0;
   }
 }
@@ -977,13 +1008,13 @@ function drillTick(b, dt, speed) {
   if (speed <= 0) { b.st = 'nopower'; return; }
   b.st = 'work';
   b.p += dt * speed * BUILD[b.t].rate * lvMul(b);
-  if (b.p >= 1) { b.p -= 1; b.out.push(ORE_ITEM[G.ore[idx(b.x, b.y)]]); }
+  if (b.p >= 1) { b.p -= 1; const it = ORE_ITEM[G.ore[idx(b.x, b.y)]]; b.out.push(it); flowP(it); }
 }
 
 function burnerTick(b, dt, active) {
   shareFuel(b, dt);
   if (active) {
-    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; b.burn += BUILD[b.t].fuel * fuelMul(); }
+    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; flowC(BUILD[b.t].fuelItem || 'coal'); b.burn += BUILD[b.t].fuel * fuelMul(); }
     if (b.burn > 0) b.burn = Math.max(0, b.burn - dt);
   }
   b.st = b.burn > 0 ? 'work' : (b.fuel > 0 ? 'idle' : 'nofuel');
@@ -1145,6 +1176,7 @@ function tick(dt) {
     }
   }
 
+  flowTick(dt);
   // 납품 속도 집계 (10초 칸 6개)
   G.rate.t += dt;
   if (G.rate.t >= 10) {

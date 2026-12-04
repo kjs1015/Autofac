@@ -172,6 +172,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
       moveOk, qasmOk, copyOk, rotOk,
+      flowOk: flowPerMin('c', 'iron_ore') > 0 && typeof stockDeltaPerMin('iron_ore') === 'number',
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
       manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
     };
@@ -184,6 +185,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('조립기 위에 양자 조립기로 바로 교체', bugs.qasmOk);
   check('복사 (설정 그대로·재료 차감·모자라면 거부)', bugs.copyOk);
   check('고른 구역 돌리기·돌려서 복사·되돌리기', bugs.rotOk);
+  check('창고 분당 생산·소비·재고 증감 집계', bugs.flowOk);
 
   // 4) 저장
   const save = await page.evaluate(async () => {

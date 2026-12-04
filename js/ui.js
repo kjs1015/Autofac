@@ -1123,14 +1123,34 @@ function fmtAgo(ms) {
   return new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+// 분당 수치 표시: 0이면 '·', 10 미만은 소수 한 자리
+function fmtRate(v, signed) {
+  if (v == null || Math.abs(v) < 0.05) return '·';
+  const a = Math.abs(v), s = a < 10 ? a.toFixed(1) : Math.round(a).toLocaleString();
+  return signed ? (v > 0 ? '+' : '−') + s : s;
+}
+function stockRows() {
+  const keys = ITEM_ORDER.concat(Object.keys(G.stock).filter(k => !ITEMS[k]))
+    .filter(k => G.stock[k] || G.delivered[k] || flowPerMin('p', k) || flowPerMin('c', k));
+  return keys.map(k => {
+    const d = stockDeltaPerMin(k);
+    const dc = d == null || Math.abs(d) < 0.05 ? '' : d > 0 ? 'up' : 'down';
+    return `<tr><td><canvas data-item="${esc(k)}"></canvas>${esc(itemName(k))}</td><td>${(G.stock[k] || 0).toLocaleString()}</td>`
+      + `<td>${fmtRate(flowPerMin('p', k))}</td><td>${fmtRate(flowPerMin('c', k))}</td><td class="${dc}">${fmtRate(d, true)}</td>`
+      + `<td>${fmtRate(ratePerMin(k))}</td><td>${(G.delivered[k] || 0).toLocaleString()}</td></tr>`;
+  }).join('') || '<tr><td colspan="7">비어 있음</td></tr>';
+}
 function stockSheet() {
-  const rows = ITEM_ORDER.concat(Object.keys(G.stock).filter(k => !ITEMS[k]))
-    .filter(k => G.stock[k] || G.delivered[k]).map(k => {
-      const r = ratePerMin(k);
-      return `<tr><td><canvas data-item="${esc(k)}"></canvas>${esc(itemName(k))}</td><td>${G.stock[k] || 0}</td><td>${G.delivered[k] || 0}</td><td>${r ? r.toFixed(r < 10 ? 1 : 0) : '·'}</td></tr>`;
-    }).join('');
-  openSheet(`<h2>창고</h2><p class="desc">건물을 지을 때 이 재료를 씁니다. 철거하면 재료를 모두 돌려받아요. 분당 납품은 최근 1분 기준입니다.</p>
-    <div class="tblwrap"><table class="tbl"><thead><tr><th>아이템</th><th>보유</th><th>누적 납품</th><th>분당 납품</th></tr></thead><tbody>${rows || '<tr><td colspan="4">비어 있음</td></tr>'}</tbody></table></div>`, 'stock');
+  openSheet(`<h2>창고</h2><p class="desc">건물을 지을 때 이 재료를 씁니다. 철거하면 재료를 모두 돌려받아요.
+    분당 수치는 최근 1분 기준이에요. <b>생산</b>은 공장 전체 기계·드릴이 만든 양, <b>소비</b>는 기계가 재료와 연료로 쓴 양, <b>재고 증감</b>은 창고 보유량이 실제로 늘거나 준 양이에요.</p>
+    <div class="tblwrap"><table class="tbl stocktbl"><thead><tr><th>아이템</th><th>보유</th><th>분당 생산</th><th>분당 소비</th><th>재고 증감</th><th>분당 납품</th><th>누적 납품</th></tr></thead><tbody id="stockBody">${stockRows()}</tbody></table></div>`, 'stock');
+}
+// 창고 창이 열려 있으면 숫자만 새로 고친다(스크롤 유지)
+function updateStockSheet() {
+  const tb = document.getElementById('stockBody');
+  if (!tb) return;
+  tb.innerHTML = stockRows();
+  tb.querySelectorAll('canvas[data-item]').forEach(c => drawItemIcon(c, c.dataset.item, 18));
 }
 
 function goalSheet() {

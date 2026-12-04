@@ -362,3 +362,6 @@ textarea { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 8px 1
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: none; }
 }
+.stocktbl th:not(:first-child), .stocktbl td:not(:first-child) { text-align: right; white-space: nowrap; }
+.stocktbl td.up { color: #7cc17f; }
+.stocktbl td.down { color: #e0574b; }
