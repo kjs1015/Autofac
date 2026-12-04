@@ -133,6 +133,18 @@ function undoMove(op) {
   return relocate(list, op.back.map(([x, y, dir]) => ({ x, y, dir })), (4 - (op.r || 0)) & 3);
 }
 
+// ── 방향 바꾸기 ───────────────────────────────────────────
+// 긁은 방향으로 건물 방향을 바꾼다. 바꿀 수 없으면 false
+function setDirAt(x, y, d) {
+  const b = at(x, y);
+  if (!b || b.t === 'hub' || b.t === 'crossbelt' || b.t === 'cable' || b.t === 'pole' || BUILD[b.t].floor || BUILD[b.t].deco) return false;
+  if (b.dir === d) return false;
+  undoNote({ op: 'dir', x: b.x, y: b.y, old: b.dir });
+  if (b.item) b.from = d;   // 실은 물건이 되돌아가지 않게
+  b.dir = d; G.dirty = true;
+  return true;
+}
+
 // ── 복사 ─────────────────────────────────────────────────
 // 고른 건물들을 같은 모양·방향·설정(레시피·필터·모드·분배 비율 등)으로 새로 짓는다. 안의 물건은 복사하지 않는다.
 // 재료가 모두 있어야 한 번에 지어진다.

@@ -172,6 +172,8 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
       moveOk, qasmOk, copyOk, rotOk,
+      dirOk: (() => { build('belt', X + 21, Y + 6, 0); build('belt', X + 21, Y + 7, 0); beginUndo(); const c = setDirAt(X + 21, Y + 6, 1) && setDirAt(X + 21, Y + 7, 1); endUndo();
+        const ok = c && at(X + 21, Y + 6).dir === 1; undoLast(); return ok && at(X + 21, Y + 6).dir === 0 && at(X + 21, Y + 7).dir === 0 && !setDirAt(G.hub.x, G.hub.y, 1); })(),
       creditOk: (() => { G.stock.credit = 1e5; const e1 = build('bigchest', X + 21, Y + 1, 0); const e2 = build('monument', X + 7, Y + 10, 0);
         build('terminal', X + 21, Y + 3, 0); const t = at(X + 21, Y + 3); const e3 = doAdvMod(t);
         return !!e1 && !!e2 && !!e3 && !t.ad && termSpeed(t) === 8; })(),
@@ -190,6 +192,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('복사 (설정 그대로·재료 차감·모자라면 거부)', bugs.copyOk);
   check('고른 구역 돌리기·돌려서 복사·되돌리기', bugs.rotOk);
   check('창고 분당 생산·소비·재고 증감 집계', bugs.flowOk);
+  check('방향 바꾸기 도구와 되돌리기', bugs.dirOk);
   check('숨긴 크레딧 건물·개조는 새로 못 함', bugs.creditOk);
 
   // 4) 저장

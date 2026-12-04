@@ -46,6 +46,9 @@ function undoLast() {
         if (st.ro) b.ro = st.ro;
         if (st.sh != null && build('shaft', x, y, st.sh)) failed++;
       }
+    } else if (op.op === 'dir') {
+      const b = at(op.x, op.y);
+      if (b && b.x === op.x && b.y === op.y) { b.dir = op.old; if (b.item) b.from = op.old; } else failed++;
     } else if (op.op === 'move') {
       if (undoMove(op)) failed++;
     } else if (op.op === 'cableOn') {

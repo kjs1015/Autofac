@@ -164,6 +164,7 @@ function setupInput(cv) {
     if (gesture.kind === 'tap' && moved > 10) {
       const btnOk = gesture.mouseBtn !== 2 && gesture.mouseBtn !== 1;
       if (!btnOk || UI.tool === 'hand') gesture.kind = 'pan';
+      else if (UI.tool === 'dir') { gesture.kind = 'dirstroke'; gesture.changed = 0; }   // 긁은 방향으로 방향 바꾸기
       else if (UI.tool === 'move' || UI.tool === 'copy') {               // 네모로 고르기 · 고른 것 끌어 옮기기/복사
         if (gesture.inSel) { gesture.kind = 'mdrag'; UI.msel.list = UI.msel.list.filter(b => G.list.includes(b)); }
         else { gesture.kind = 'msel'; UI.msel = null; }
@@ -190,6 +191,17 @@ function setupInput(cv) {
       g.ex = t.x; g.ey = t.y;
       g.cx2 = g.axis0 === 0 ? t.x : g.tx; g.cy2 = g.axis0 === 0 ? g.ty : t.y;
       UI.ghost = { tool: UI.tool, path: lPath(g.tx, g.ty, g.cx2, g.cy2, t.x, t.y) };
+    } else if (gesture.kind === 'dirstroke') {
+      const t = screenToTile(cv, e.clientX, e.clientY), g = gesture;
+      if (!inMap(t.x, t.y)) return;
+      while (g.lx !== t.x || g.ly !== t.y) {
+        const dx = t.x - g.lx, dy = t.y - g.ly;
+        const d = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+        if (setDirAt(g.lx, g.ly, d)) g.changed++;      // 지나온 칸과
+        g.lx += DIRS[d][0]; g.ly += DIRS[d][1];
+        if (setDirAt(g.lx, g.ly, d)) g.changed++;      // 새로 닿은 칸을 이번 방향으로
+        g.lastDir = d;
+      }
     } else if (gesture.kind === 'msel') {
       const t = screenToTile(cv, e.clientX, e.clientY);
       UI.mrect = { x0: gesture.tx, y0: gesture.ty, x1: Math.max(0, Math.min(G.W - 1, t.x)), y1: Math.max(0, Math.min(G.H - 1, t.y)) };
@@ -223,6 +235,7 @@ function setupInput(cv) {
     UI.busy = ptrs.size > 0;
     if (gesture && gesture.kind === 'tap' && e.type === 'pointerup') onTap(gesture.tx, gesture.ty);
     if (gesture && gesture.kind === 'rect' && UI.rect) askRectDelete();
+    if (gesture && gesture.kind === 'dirstroke' && gesture.changed) toast(`건물 ${gesture.changed}개의 방향을 바꿨어요`, 'good');
     if (gesture && gesture.kind === 'msel' && UI.mrect) {
       setMoveSel(moveSelect(UI.mrect).list); UI.mrect = null;
       if (UI.msel) toast(UI.tool === 'copy' ? `건물 ${UI.msel.list.length}개를 골랐어요 · 끌어서 복사 (${costText(copyCost(UI.msel.list))})` : `건물 ${UI.msel.list.length}개를 골랐어요 · 고른 곳을 끌어 옮기세요`, 'good');
@@ -286,6 +299,10 @@ function setupInput(cv) {
       if (b === from) { openInspect(from); return; }
     }
     if (UI.tool === 'del') { removeAt(x, y, false); return; }
+    if (UI.tool === 'dir') {   // 누르면 오른쪽으로 한 번 돌리기
+      if (b && setDirAt(x, y, (b.dir + 1) & 3)) toast(`${BUILD[b.t].n} 방향 ${ARROWS[b.dir]}`, 'good');
+      return;
+    }
     if (UI.tool === 'move' || UI.tool === 'copy') {   // 누르면 그 건물 하나를 고르고, 빈 곳을 누르면 선택 해제
       setMoveSel(b && b.t !== 'hub' ? [b] : []);
       return;
@@ -408,6 +425,7 @@ function setTool(t) {
   document.querySelectorAll('.bbtn').forEach(el => el.classList.toggle('on', el.dataset.b === t));
   const hint = $('#hint');
   if (t === 'hand') hint.textContent = '끌어서 이동 · 두 손가락으로 확대 · 건물을 누르면 정보 · 광맥을 누르면 손으로 채굴';
+  else if (t === 'dir') hint.textContent = '건물 위를 긁으면 긁은 방향으로 방향이 바뀌어요 (컨베이어·기계 출구) · 누르면 한 번 돌리기 · 되돌리기 가능';
   else if (t === 'copy') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 같은 설정으로 복사(재료 듦) · 회전 버튼으로 돌려서 복사 · 복사한 것을 또 끌면 계속 복사';
   else if (t === 'move') hint.textContent = '끌어서 네모로 고르기 · 고른 곳을 끌면 통째로 옮겨요(안의 물건·설정 그대로, 재료 안 듦) · 회전 버튼으로 고른 구역을 돌려요';
   else if (t === 'del') hint.textContent = '누르면 한 칸 철거 · 끌어서 네모를 그리면 구역 철거 · 재료는 모두 돌려받아요';
@@ -1198,6 +1216,7 @@ function helpSheet() {
     <li><b>배선 편의.</b> 끄는 길은 L자로 한 번만 꺾여요. 축을 끌다 꺾으면 그 칸이 기어박스가 돼요. 축과 컨베이어는 한 칸에 겹쳐 놓을 수 있어요. <i>체인 드라이브</i>는 12칸 안끼리 회전력을 이어 주고, <i>전신주</i>는 주변 기계에 전기를 나눠 주고 정보창의 "전선 잇기"로 다른 전신주와 공중 전선을 걸어요. 땅에 까는 <i>전선</i>은 다른 건물 아래로도 지나가요. <i>지하 컨베이어</i>는 건물 밑으로 물건을 보내요. 기계를 누르면 연결된 네트워크가 색으로 표시돼요.</li>
     <li><b>대형 기계와 메가 프로젝트.</b> <i>굴착기</i>(목표 5 뒤)와 <i>대형 증기 터빈</i>(목표 6 뒤)은 3×3 크기로, 누른 칸이 가운데가 돼요. 굴착기는 아래 광맥을 한꺼번에 캐고, 터빈은 석탄과 물로 400kW를 내요. 엔딩 뒤에는 <i>메가 프로젝트</i>로 끝없이 공장을 키울 수 있어요.</li>
     <li><b>첨단 기술.</b> 목표 7을 달성하면 먼 땅의 보라색 <i>에테르 결정</i>을 <i>레이저 드릴</i>로 캘 수 있어요. <i>결정 공명기</i>로 정제하고, <i>에너지 셀 충전기</i>로 셀을 만들어 <i>핵융합로</i>(600kW)를 돌리세요. <i>양자 조립기</i>는 3배 빠르고, <i>순간이동 패드</i>는 물건을 바로 보내요.</li>
+    <li><b>방향 바꾸기.</b> <i>방향</i>을 누르고 컨베이어나 기계 위를 긁으면 긁은 방향으로 한 번에 바뀌어요. 꺾어서 긁으면 꺾인 대로 바뀌고, 누르면 한 번씩 돌아가요.</li>
     <li><b>복사.</b> <i>복사</i>를 누르고 네모로 고른 뒤 끌면 같은 모양·방향·설정(레시피·필터·모드 등)으로 새로 지어요. 재료가 들고, 복사한 것을 또 끌면 계속 이어 붙일 수 있어요.</li>
     <li><b>통째로 옮기기.</b> <i>옮기기</i>를 누르고 끌어서 네모로 고른 뒤, 고른 곳을 끌면 건물들이 안의 물건·설정·전선까지 그대로 옮겨져요. <i>회전</i>을 누르면 고른 구역이 통째로 90° 돌아가요(복사는 돌려서 놓기). 재료는 들지 않고 되돌리기도 돼요.</li>
     <li><b>창고에서 꺼내 쓰기와 원격 단말기.</b> 본부 바로 옆에 <i>본부 출구</i>를 놓고 물건을 고르면 창고의 물건을 컨베이어로 꺼내 보내요. <i>원격 창고 단말기</i>는 지도 어디서나 납품하거나 꺼낼 수 있어서 본부까지 라인을 끌고 올 필요가 없어요. <i>초고속 컨베이어</i>는 초당 8개를 옮겨요.</li>
