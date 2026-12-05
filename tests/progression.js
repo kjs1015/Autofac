@@ -172,6 +172,9 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
       noJump: line.every(v => v == null) && Object.keys(at(X + 3, Y + 2).inv).length === 0,
       shaftKept: at(X + 2, Y + 8).sh === 0 && at(X, Y + 8).kn === at(X + 4, Y + 8).kn,
       moveOk, qasmOk, copyOk, rotOk,
+      longPass: (() => { const yy = Y + 16; for (let k = 0; k < 22; k++) { const i = idx(X - 3 + k, yy); G.terrain[i] = 0; G.ore[i] = 0; if (G.grid[i] && G.grid[i].t !== 'hub') demolish(X - 3 + k, yy); }
+        for (let k = 0; k < 20; k++) build('crusher', X - 3 + k, yy, 0); build('chest', X + 17, yy, 0);
+        return pushOut(at(X - 3, yy), 'gravel') && at(X + 17, yy).out.length === 1; })(),
       dirOk: (() => { build('belt', X + 21, Y + 6, 0); build('belt', X + 21, Y + 7, 0); beginUndo(); const c = setDirAt(X + 21, Y + 6, 1) && setDirAt(X + 21, Y + 7, 1); endUndo();
         const ok = c && at(X + 21, Y + 6).dir === 1; undoLast(); return ok && at(X + 21, Y + 6).dir === 0 && at(X + 21, Y + 7).dir === 0 && !setDirAt(G.hub.x, G.hub.y, 1); })(),
       creditOk: (() => { G.stock.credit = 1e5; const e1 = build('bigchest', X + 21, Y + 1, 0); const e2 = build('monument', X + 7, Y + 10, 0);
@@ -193,6 +196,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('고른 구역 돌리기·돌려서 복사·되돌리기', bugs.rotOk);
   check('창고 분당 생산·소비·재고 증감 집계', bugs.flowOk);
   check('방향 바꾸기 도구와 되돌리기', bugs.dirOk);
+  check('같은 기계 20대 줄도 끝까지 넘어가 출력', bugs.longPass);
   check('숨긴 크레딧 건물·개조는 새로 못 함', bugs.creditOk);
 
   // 4) 저장

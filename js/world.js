@@ -918,7 +918,6 @@ function insert(t, item, fromDir) {
 }
 
 // 같은 종류의 기계가 나란히 붙어 있으면 그 기계들을 통과해서 너머로 내보낸다
-const PASS_THROUGH = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'alloy', 'assembler', 'refinery', 'mixer']);
 // 물건을 받아 옮기는 물류 블럭: 앞에 있으면 꽉 찼어도 넘지 않고 기다린다
 const LOGI_T = new Set(['belt', 'fastbelt', 'ultrabelt', 'terminal', 'crossbelt', 'ubelt', 'manifold', 'splitter', 'filter', 'chest', 'bigchest', 'hub',
   'station', 'droneport', 'telepad']);
@@ -933,7 +932,8 @@ function usesItem(t, item) {
 function pushOut(b, item) {
   const s = b.w || 1;
   let x = b.x + (s >> 1), y = b.y + (s >> 1);
-  for (let k = 0; k < 16; k++) {
+  const lim = Math.max(G.W, G.H);   // 같은 기계 줄은 길이 제한 없이 넘어간다(지도 끝까지)
+  for (let k = 0; k < lim; k++) {
     x += DIRS[b.dir][0]; y += DIRS[b.dir][1];
     const t = at(x, y);
     if (t === b) continue;                 // 큰 건물은 자기 칸을 지나 바깥으로
