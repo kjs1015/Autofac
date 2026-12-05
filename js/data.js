@@ -239,12 +239,19 @@ const BUILD = {
   flowerbed:  { n: '화단', cat: 'deco', cost: { credit: 4, stone: 2 }, deco: true, d: '작은 꽃밭입니다.' },
   monument:   { n: '기념비', cat: 'deco', hidden: true, size: 3, cost: { credit: 3000, concrete: 60, steel_beam: 40 }, deco: true,
                 d: '크레딧으로 세우는 3×3 기념비. 하나마다 공장 등급의 생산 가치가 10% 올라가요(최대 5개, +50%).' },
+  gearstatue: { n: '톱니 동상', cat: 'deco', cost: { credit: 40, stone: 6 }, deco: true, d: '돌 받침 위에서 천천히 도는 황동 톱니입니다.' },
+  fountain:   { n: '분수', cat: 'deco', cost: { credit: 60, stone: 8 }, deco: true, d: '물줄기가 솟는 작은 분수입니다.' },
+  workerstatue: { n: '일꾼 동상', cat: 'deco', cost: { credit: 100, iron_ingot: 4, stone: 4 }, deco: true, d: '렌치를 든 공장 일꾼 동상입니다.' },
+  robotstatue: { n: '로봇 동상', cat: 'deco', cost: { credit: 250, iron_plate: 10 }, deco: true, d: '눈이 깜빡이는 네모난 로봇 동상입니다.' },
+  rocketstatue: { n: '로켓 모형', cat: 'deco', cost: { credit: 600, steel_beam: 5 }, deco: true, d: '받침대 위에 세운 은빛 로켓 모형입니다.' },
+  colossus:   { n: '거대 톱니상', cat: 'deco', size: 3, cost: { credit: 2500, stone: 40, iron_plate: 20 }, deco: true, d: '3×3 크기의 거대한 황금 톱니 조형물입니다. 공장의 자랑거리예요.' },
   flag:       { n: '깃발', cat: 'deco', cost: { credit: 10, iron_ingot: 1 }, deco: true, d: '바람에 날리는 공장 깃발입니다. 강풍이 불면 세게 펄럭여요.' },
   hub:        { n: '본부', cat: null, cost: {},
                 d: '들어온 물건은 모두 창고에 쌓이고 목표 납품으로 집계됩니다.' },
 };
 const START_UNLOCK = ['belt', 'crossbelt', 'manifold', 'hubout', 'shaft', 'gearbox', 'waterwheel', 'drill', 'furnace',
-  'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag'];
+  'floor_brick', 'floor_metal', 'lamp', 'tree', 'flowerbed', 'flag',
+  'gearstatue', 'fountain', 'workerstatue', 'robotstatue', 'rocketstatue', 'colossus'];
 // 업그레이드할 수 있는 건물과 레벨별 비용 (레벨 2, 3)
 const UPGRADABLE = new Set(['drill', 'edrill', 'furnace', 'efurnace', 'crusher', 'press', 'assembler', 'alloy',
   'waterwheel', 'windmill', 'steam', 'dynamo', 'coalgen', 'pump', 'mixer', 'droneport', 'pumpjack', 'refinery', 'accu', 'laser', 'resonator', 'charger', 'fusion', 'qasm']);

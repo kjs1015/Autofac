@@ -789,6 +789,78 @@ function drawBuilding(ctx, b, icon) {
       }
       break;
     }
+    case 'gearstatue': case 'workerstatue': case 'robotstatue': case 'rocketstatue': {
+      // 공통 받침
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(20, 35, 15, 4, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6b675e'; rr(ctx, 8, 28, 24, 8, 2); ctx.fill();
+      ctx.fillStyle = '#88837a'; ctx.fillRect(10, 28, 20, 2);
+      const tt = icon ? 0 : G.time;
+      if (b.t === 'gearstatue') {
+        ctx.save(); ctx.translate(20, 17); ctx.rotate(tt * 0.6);
+        ctx.fillStyle = PAL.brass;
+        for (let k = 0; k < 8; k++) { ctx.save(); ctx.rotate(k * Math.PI / 4); ctx.fillRect(-2.5, -12, 5, 5); ctx.restore(); }
+        ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, 7); ctx.fill();
+        ctx.fillStyle = '#6b675e'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, 7); ctx.fill();
+        ctx.restore();
+      } else if (b.t === 'workerstatue') {
+        ctx.fillStyle = '#9aa3a6';
+        ctx.beginPath(); ctx.arc(20, 8, 4, 0, 7); ctx.fill();                 // 머리
+        ctx.fillStyle = PAL.brass; ctx.fillRect(15.5, 3.5, 9, 2.5);           // 안전모 챙
+        ctx.fillStyle = '#9aa3a6'; rr(ctx, 15, 12, 10, 10, 2); ctx.fill();     // 몸
+        ctx.fillRect(16, 22, 3, 6); ctx.fillRect(21, 22, 3, 6);               // 다리
+        ctx.strokeStyle = '#9aa3a6'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(15, 14); ctx.lineTo(11, 20); ctx.moveTo(25, 14); ctx.lineTo(29, 7); ctx.stroke();
+        ctx.strokeStyle = '#c9c4b5'; ctx.lineWidth = 2;                        // 렌치
+        ctx.beginPath(); ctx.moveTo(29, 7); ctx.lineTo(31, 2); ctx.stroke(); ctx.lineCap = 'butt';
+      } else if (b.t === 'robotstatue') {
+        ctx.fillStyle = '#7f8b91'; rr(ctx, 12, 12, 16, 15, 2); ctx.fill();    // 몸
+        ctx.fillStyle = '#95a2a8'; rr(ctx, 13, 2, 14, 10, 2); ctx.fill();     // 머리
+        ctx.fillStyle = '#5c676c'; ctx.fillRect(19.2, 0, 1.6, 3);
+        const blink = !icon && (G.time % 3) < 0.15;
+        ctx.fillStyle = '#6fd6ff'; if (!blink) { ctx.fillRect(16, 5.5, 3, 3); ctx.fillRect(21, 5.5, 3, 3); }
+        ctx.fillStyle = '#5c676c'; ctx.fillRect(9, 14, 3, 9); ctx.fillRect(28, 14, 3, 9);
+        ctx.fillStyle = PAL.brass; ctx.beginPath(); ctx.arc(20, 19, 2.5, 0, 7); ctx.fill();
+      } else {
+        ctx.fillStyle = '#d6d9dc';
+        ctx.beginPath(); ctx.moveTo(20, 1); ctx.quadraticCurveTo(27, 9, 25, 24); ctx.lineTo(15, 24); ctx.quadraticCurveTo(13, 9, 20, 1); ctx.fill();
+        ctx.fillStyle = '#d9503f';
+        ctx.beginPath(); ctx.moveTo(15, 17); ctx.lineTo(10, 27); ctx.lineTo(15, 24); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(25, 17); ctx.lineTo(30, 27); ctx.lineTo(25, 24); ctx.fill();
+        ctx.fillStyle = '#4a7fa8'; ctx.beginPath(); ctx.arc(20, 11, 2.6, 0, 7); ctx.fill();
+        if (!icon) { ctx.fillStyle = `rgba(242,193,78,${0.5 + 0.3 * Math.sin(G.time * 8)})`; ctx.beginPath(); ctx.moveTo(17, 24); ctx.lineTo(20, 28 + Math.sin(G.time * 11)); ctx.lineTo(23, 24); ctx.fill(); }
+      }
+      break;
+    }
+    case 'fountain': {
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(20, 33, 17, 5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#7a756b'; ctx.beginPath(); ctx.ellipse(20, 26, 17, 9, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3f86ad'; ctx.beginPath(); ctx.ellipse(20, 25, 14, 6.5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#7a756b'; ctx.fillRect(18, 13, 4, 12);
+      const tt = icon ? 0.3 : G.time;
+      ctx.strokeStyle = 'rgba(190,230,245,0.85)'; ctx.lineWidth = 1.6;
+      for (let k = 0; k < 4; k++) {
+        const s = (k % 2 ? 1 : -1) * (4 + k * 2), h = 9 + 2 * Math.sin(tt * 4 + k);
+        ctx.beginPath(); ctx.moveTo(20, 12); ctx.quadraticCurveTo(20 + s * 0.5, 12 - h, 20 + s, 24); ctx.stroke();
+      }
+      if (!icon) { ctx.strokeStyle = 'rgba(190,230,245,0.5)'; const r = (G.time * 6) % 10; ctx.beginPath(); ctx.ellipse(20, 25, 3 + r, 1.5 + r * 0.45, 0, 0, 7); ctx.stroke(); }
+      break;
+    }
+    case 'colossus': {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(60, 108, 52, 9, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#5c5a52'; rr(ctx, 10, 88, 100, 22, 4); ctx.fill();
+      ctx.fillStyle = '#77736a'; rr(ctx, 22, 78, 76, 14, 3); ctx.fill();
+      ctx.fillStyle = '#f2c14e'; ctx.font = '700 11px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('AUTOFAC', 60, 104); ctx.textAlign = 'left';
+      ctx.save(); ctx.translate(60, 44); if (!icon) ctx.rotate(G.time * 0.25);
+      const gold = ctx.createRadialGradient(-8, -8, 4, 0, 0, 40); gold.addColorStop(0, '#ffe39a'); gold.addColorStop(1, '#c8962c');
+      ctx.fillStyle = gold;
+      for (let k = 0; k < 12; k++) { ctx.save(); ctx.rotate(k * Math.PI / 6); ctx.fillRect(-6, -38, 12, 12); ctx.restore(); }
+      ctx.beginPath(); ctx.arc(0, 0, 29, 0, 7); ctx.fill();
+      ctx.fillStyle = '#5c5a52'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,240,200,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 21, 0, 7); ctx.stroke();
+      ctx.restore();
+      break;
+    }
     case 'flag': {
       ctx.fillStyle = '#3a4248'; ctx.fillRect(10, 4, 3, 33);
       ctx.fillStyle = '#2a3034'; ctx.fillRect(6, 35, 11, 3);
