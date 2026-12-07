@@ -51,6 +51,7 @@ function encodeBuilding(b) {
   if (Object.keys(inv).length) s.inv = inv;
   if (b.out.length) s.out = b.out.slice();
   if (b.fuel) s.fu = b.fuel;
+  if (b.t === 'blastfurnace') s.fe = 1;   // 연료 칸이 전극(예전엔 석탄)
   if (b.burn) s.bu = r3(b.burn);
   if (b.rec) s.rec = b.rec;
   if (b.fi) s.fi = b.fi;
@@ -163,6 +164,7 @@ function loadBuildingRows(rows) {
       if (Array.isArray(st.out)) b.out = st.out.filter(i => typeof i === 'string');
       b.fuel = Math.max(0, st.fu | 0);
       b.burn = Math.max(0, +st.bu || 0);
+      if (b.t === 'blastfurnace' && !st.fe) { b.fuel = 0; b.burn = 0; }   // 석탄을 때던 첫 버전: 석탄을 전극으로 치지 않는다
       if (typeof st.rec === 'string') b.rec = st.rec;
       if (typeof st.fi === 'string') b.fi = st.fi;
       if (+st.kp > 0) b.kp = Math.min(1e6, +st.kp | 0);

@@ -425,7 +425,7 @@ function build(t, x, y, dir) {
   return null;
 }
 
-// ── 멀티블럭: 내화 벽돌 3×3 → 대형 용광로 ──────────────────
+// ── 멀티블럭: 내화 벽돌 3×3 → 아크로 ──────────────────
 function brickAt(x, y) { const b = at(x, y); return b && b.t === 'firebrick' ? b : null; }
 function tryFormBlast(x, y, dir) {
   for (let oy = y - 2; oy <= y; oy++) for (let ox = x - 2; ox <= x; ox++) {
@@ -443,12 +443,12 @@ function tryFormBlast(x, y, dir) {
     if (cb) for (const k in BUILD.cable.cost) refund(k, BUILD.cable.cost[k] * cb);   // 벽돌 아래 전선은 돌려받음
     undoNote({ op: 'form', x: ox, y: oy });
     stat('formed');
-    if (typeof toast === 'function') toast('멀티블럭 완성! 내화 벽돌 9개가 대형 용광로가 됐어요', 'good');
+    if (typeof toast === 'function') toast('멀티블럭 완성! 내화 벽돌 9개가 아크로가 됐어요', 'good');
     return f;
   }
   return null;
 }
-// 되돌리기: 대형 용광로를 다시 벽돌 9개로
+// 되돌리기: 아크로를 다시 벽돌 9개로
 function unformBlast(x, y) {
   const f = at(x, y);
   if (!f || f.t !== 'blastfurnace' || f.x !== x || f.y !== y) return false;
@@ -912,7 +912,7 @@ function acceptsItem(b, item) {
   if (def.store) return b.out.length < def.store ? 'store' : false;
   if (b.t === 'telepad') return b.mode === 'send' && b.out.length < 40 ? 'store' : false;
   if (def.fuel && item === (def.fuelItem || 'coal')) {
-    // 연료가 레시피 재료이기도 하면(대형 용광로의 석탄) 연료가 8 넘게 차 있을 때 재료 칸부터 채운다
+    // 연료가 레시피 재료이기도 하면(예: 석탄을 재료로도 쓰는 기계) 연료가 8 넘게 차 있을 때 재료 칸부터 채운다
     const asIn = def.recipes && recipeList(b).find(r => r.in[item]);
     if (asIn && b.fuel >= Math.min(8, def.fuelCap || 8) && (b.inv[item] || 0) < Math.max(asIn.in[item] * 2, 4)) return 'inv';
     if (b.fuel < (def.fuelCap || 8)) return 'fuel';
@@ -1064,10 +1064,11 @@ function machineTick(b, dt, speed) {
   }
   if (b.t === 'furnace' || b.t === 'blastfurnace') {
     shareFuel(b, dt);
-    if (b.burn <= 0 && b.fuel > 0) { b.fuel--; flowC(def.fuelItem || 'coal'); b.burn += def.fuel * fuelMul(); }
-    speed = b.burn > 0 ? 1 : 0;
+    const pw = b.t === 'blastfurnace' ? speed : 1;   // 아크로는 전극 + 전력
+    if (b.burn <= 0 && b.fuel > 0 && pw > 0) { b.fuel--; flowC(def.fuelItem || 'coal'); b.burn += def.fuel * fuelMul(); }
+    speed = b.burn > 0 ? pw : 0;
     if (speed > 0) b.burn = Math.max(0, b.burn - dt);
-    if (!speed) { b.st = 'nofuel'; return; }
+    if (!speed) { b.st = b.burn > 0 || b.fuel > 0 ? 'nopower' : 'nofuel'; return; }
   }
   if (speed <= 0) { b.st = 'nopower'; return; }
   b.st = 'work';
@@ -1234,7 +1235,8 @@ function tick(dt) {
       case 'excavator': excavatorTick(b, dt); break;
       case 'turbine': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); if (b.st === 'work' && waterRatio(b) <= 0) b.st = 'nopower'; break; }
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;
-      case 'furnace': case 'blastfurnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, 1); break;
+      case 'furnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, 1); break;
+      case 'blastfurnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, elecRatio(b)); break;
       case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;
       case 'steam': { const n = kinNet(b); burnerTick(b, dt, !!(n && n.load > 0)); break; }
       case 'coalgen': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }

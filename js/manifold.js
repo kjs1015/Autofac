@@ -108,6 +108,6 @@ function shareFuel(b, dt) {
   b.fs = 0;
   for (let d = 0; d < 4 && b.fuel > 1; d++) {
     const nb = at(b.x + DIRS[d][0], b.y + DIRS[d][1]);
-    if (nb && nb.t === b.t && nb.fuel < b.fuel - 1 && nb.fuel < 8) { nb.fuel++; b.fuel--; }
+    if (nb && nb.t === b.t && nb.fuel < b.fuel - 1 && nb.fuel < Math.min(8, BUILD[b.t].fuelCap || 8)) { nb.fuel++; b.fuel--; }
   }
 }

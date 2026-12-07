@@ -86,13 +86,14 @@ function dronePortTick(b, dt) {
         if (!job) continue;
         const need = tileDist(b, job) * 2 * DRONE.drain + 5;
         if (d.charge < need) continue;
+        const fit = BUILD[job.t].fuelItem || 'coal';   // 아크로는 창고의 흑연 전극
         const n = Math.min(DRONE.fuelLoad, (BUILD[job.t].fuelCap || 8) - job.fuel);
-        const fromBuf = Math.min(n, b.out.filter(i => i === 'coal').length);
+        const fromBuf = fit === 'coal' ? Math.min(n, b.out.filter(i => i === 'coal').length) : 0;
         for (let i = 0; i < fromBuf; i++) b.out.splice(b.out.indexOf('coal'), 1);
-        const fromStock = Math.min(n - fromBuf, G.stock.coal || 0);
-        if (fromStock > 0) G.stock.coal -= fromStock;
+        const fromStock = Math.min(n - fromBuf, G.stock[fit] || 0);
+        if (fromStock > 0) G.stock[fit] -= fromStock;
         if (fromBuf + fromStock <= 0) continue;
-        d.items = new Array(fromBuf + fromStock).fill('coal');
+        d.items = new Array(fromBuf + fromStock).fill(fit);
         d.tx = job.x; d.ty = job.y; d.st = 'go';
         job._claimed = G.time;
       }
@@ -113,7 +114,7 @@ function dronePortTick(b, dt) {
     } else if (d.st === 'back') {
       busy = true;
       if (flyTo(d, b.x, b.y, dt)) {
-        for (const it of d.items) { if (b.out.length < DRONE.buffer) b.out.push(it); else refund(it, 1); }
+        for (const it of d.items) { if (it === 'coal' && b.out.length < DRONE.buffer) b.out.push(it); else refund(it, 1); }
         d.items = []; d.st = 'home';
       }
     }
@@ -125,7 +126,8 @@ function dronePortTick(b, dt) {
 function findFuelJob(b) {
   let best = null, bd = 1e9;
   for (const o of G.list) {
-    if (!BURNERS.has(o.t) || o.fuel >= (o.t === 'turbine' || o.t === 'blastfurnace' ? 16 : 4)) continue;
+    if (!BURNERS.has(o.t) || o.fuel >= (o.t === 'turbine' ? 16 : o.t === 'blastfurnace' ? 1 : 4)) continue;
+    if (BUILD[o.t].fuelItem && !(G.stock[BUILD[o.t].fuelItem] >= 1)) continue;
     if (o._claimed && G.time - o._claimed < 6) continue;
     const dist = tileDist(o, b);
     if (dist > fuelRange(b) || dist >= bd) continue;

@@ -195,9 +195,13 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
         for (let k = 0; k < 8; k++) demolish(bx + k % 3, by + Math.floor(k / 3));
         for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) build('firebrick', bx + dx, by + dy, 0);
         const g = at(bx + 1, by + 1); build('chest', bx + 3, by + 1, 0);
-        g.fuel = 10; g.rec = 'blast_steel'; for (let k = 0; k < 4; k++) insert(g, 'iron_ingot', 2); insert(g, 'coal', 2); insert(g, 'coal', 2);
-        for (let i = 0; i < 200; i++) tick(0.05);
-        const c = at(bx + 3, by + 1); const steel = (c.out || []).includes('steel') || (g.out || []).includes('steel');
+        g.rec = 'blast_steel'; const takesElec = acceptsItem(g, 'electrode') === 'fuel' && acceptsItem(g, 'coal') !== 'fuel'; insert(g, 'electrode', 2);
+        for (let k = 0; k < 4; k++) insert(g, 'iron_ingot', 2);
+        for (let i = 0; i < 40; i++) tick(0.05);
+        const noPower = !(at(bx + 3, by + 1).out || []).includes('steel') && g.st === 'nopower';
+        build('cable', bx + 1, by + 3, 0); build('coalgen', bx + 1, by + 4, 0); const cg = at(bx + 1, by + 4); if (cg) cg.fuel = 20; G.dirty = true;
+        for (let i = 0; i < 60; i++) tick(0.05);
+        const c = at(bx + 3, by + 1); const steel = takesElec && noPower && ((c.out || []).includes('steel') || (g.out || []).includes('steel'));
         const r0 = RECIPES.blast.find(r => r.in.iron_ore); g.rec = r0.id; g.inv = {};
         const choose = BUILD.blastfurnace.choose && !acceptsItem(g, 'iron_ingot') && acceptsItem(g, 'iron_ore') === 'inv';
         return { notDirect, formed, unformed, steel, choose }; })(),
@@ -215,10 +219,10 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('방향 바꾸기 도구와 되돌리기', bugs.dirOk);
   check('같은 기계 20대 줄도 끝까지 넘어가 출력', bugs.longPass);
   check('숨긴 크레딧 건물·개조는 새로 못 함', bugs.creditOk);
-  check('대형 용광로는 바로 못 짓고 벽돌 3×3으로 합쳐짐', bugs.blast.notDirect && bugs.blast.formed, JSON.stringify(bugs.blast));
-  check('대형 용광로 되돌리면 벽돌 9개로', bugs.blast.unformed);
-  check('대형 용광로가 철괴+석탄으로 강철 생산', bugs.blast.steel, JSON.stringify(bugs.blast));
-  check('대형 용광로 레시피 선택', bugs.blast.choose, JSON.stringify(bugs.blast));
+  check('아크로는 바로 못 짓고 벽돌 3×3으로 합쳐짐', bugs.blast.notDirect && bugs.blast.formed, JSON.stringify(bugs.blast));
+  check('아크로 되돌리면 벽돌 9개로', bugs.blast.unformed);
+  check('아크로: 전극+전력으로 강철 (전력 없으면 멈춤)', bugs.blast.steel, JSON.stringify(bugs.blast));
+  check('아크로 레시피 선택', bugs.blast.choose, JSON.stringify(bugs.blast));
 
   // 4) 저장
   const save = await page.evaluate(async () => {

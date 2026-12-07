@@ -606,7 +606,7 @@ function drawBuilding(ctx, b, icon) {
     }
     case 'blastfurnace': {
       // 아크로 느낌: 쇠 외장 + 가운데 내화 도가니(쇳물) + 위에서 내려오는 전극 3개와 전기 아크
-      const S = TS * 3, hot = icon || b.burn > 0, cx = 60, cy = 62;
+      const S = TS * 3, hot = icon || (b.burn > 0 && b.st !== 'nopower'), cx = 60, cy = 62;
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(ctx, 6, 10, S - 8, S - 8, 10); ctx.fill();
       const cg = ctx.createLinearGradient(0, 4, 0, S - 4); cg.addColorStop(0, '#59626a'); cg.addColorStop(1, '#2d3338');
       ctx.fillStyle = cg; rr(ctx, 4, 4, S - 8, S - 8, 10); ctx.fill();

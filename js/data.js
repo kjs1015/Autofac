@@ -48,6 +48,8 @@ const ITEMS = {
   energy_cell:    { n: '에너지 셀',   c: '#5fe0d0', s: 'cell' },
   quantum_chip:   { n: '양자 칩',     c: '#8f6cf0', s: 'chip' },
   graviton_coil:  { n: '중력자 코일', c: '#6fd6ff', s: 'coil' },
+  compressed_coal: { n: '압축 석탄',  c: '#1c1c22', s: 'block' },   // 석탄 30개
+  electrode:      { n: '흑연 전극',  c: '#3d4247', s: 'beam' },    // 압축 석탄 250개 = 석탄 7500개, 아크로 전용
   credit:         { n: '크레딧',     c: '#f2c14e', s: 'coin', virtual: true },   // 창고에만 쌓이는 화폐
 };
 const ITEM_ORDER = Object.keys(ITEMS);
@@ -65,10 +67,10 @@ const SMELT = [
 ];
 const RECIPES = {
   smelt: SMELT,
-  // 대형 용광로: 제련 + 강철 (전기 없이 석탄으로)
+  // 아크로(대형 용광로): 제련 + 강철 (흑연 전극 + 전력)
   blast: [   // 정보창에서 하나를 골라 만든다 (처음엔 강철)
-    { id: 'blast_steel', in: { iron_ingot: 2, coal: 1 }, out: { steel: 1 }, t: 4 },
-    { id: 'blast_steel_dust', in: { crushed_iron: 2, coal: 1 }, out: { steel: 1 }, t: 3 },
+    { id: 'blast_steel', in: { iron_ingot: 2 }, out: { steel: 1 }, t: 4 },          // 탄소는 전극에서
+    { id: 'blast_steel_dust', in: { crushed_iron: 2 }, out: { steel: 1 }, t: 3 },
   ].concat(SMELT),
   crusher: [
     { id: 'crushed_iron',   in: { iron_ore: 1 },   out: { crushed_iron: 2 },   t: 2.5 },
@@ -79,6 +81,7 @@ const RECIPES = {
     { id: 'iron_plate',   in: { iron_ingot: 1 },   out: { iron_plate: 1 },   t: 2 },
     { id: 'copper_plate', in: { copper_ingot: 1 }, out: { copper_plate: 1 }, t: 2 },
     { id: 'steel_beam',   in: { steel: 1 },        out: { steel_beam: 1 },   t: 3 },
+    { id: 'compressed_coal', in: { coal: 30 },      out: { compressed_coal: 1 }, t: 3 },
   ],
   alloy: [
     { id: 'steel',      in: { iron_ingot: 2, coal: 1 },   out: { steel: 1 }, t: 4 },
@@ -111,6 +114,7 @@ const RECIPES = {
     { id: 'rocket_part', in: { steel_beam: 4, plastic: 4, adv_circuit: 2 },  out: { rocket_part: 1 }, t: 10 },
     { id: 'quantum_chip', in: { ether_crystal: 1, adv_circuit: 1, plastic: 2 }, out: { quantum_chip: 1 }, t: 8 },
     { id: 'graviton_coil', in: { energy_cell: 1, quantum_chip: 1, steel_beam: 4 }, out: { graviton_coil: 1 }, t: 12 },
+    { id: 'electrode',   in: { compressed_coal: 250 },                       out: { electrode: 1 },   t: 20 },
   ],
 };
 const recipeById = (set, id) => RECIPES[set].find(r => r.id === id) || RECIPES[set][0];
@@ -184,9 +188,10 @@ const BUILD = {
   assembler:  { n: '조립기', cat: 'prod', cost: { iron_plate: 15, copper_plate: 10 }, elec: true, use: 20, recipes: 'asm', out: true, choose: true,
                 d: '고른 레시피대로 부품을 조립합니다. 전력 20kW.' },
   firebrick:  { n: '내화 벽돌', cat: 'prod', cost: { stone: 10, iron_plate: 2 },
-                d: '멀티블럭 재료. 3×3으로 9개를 쌓으면 대형 용광로로 합쳐져요. 마지막에 놓은 벽돌의 방향이 출구가 됩니다.' },
-  blastfurnace: { n: '대형 용광로', cat: 'prod', formed: true, size: 3, cost: { stone: 90, iron_plate: 18 }, fuel: 30, fuelCap: 24, recipes: 'blast', out: true, choose: true, mul: 6,
-                d: '내화 벽돌 9개로 만드는 3×3 멀티블럭. 용광로보다 6배 빠르게 녹이고, 전기 없이 철 주괴(또는 분쇄 철)와 석탄으로 강철도 만들어요. 정보창에서 레시피를 골라요. 석탄 하나로 30초 탑니다. 어느 쪽으로든 넣을 수 있고 화살표 쪽으로 내보내요.' },
+                d: '멀티블럭 재료. 3×3으로 9개를 쌓으면 아크로로 합쳐져요. 마지막에 놓은 벽돌의 방향이 출구가 됩니다.' },
+  blastfurnace: { n: '아크로', cat: 'prod', formed: true, size: 3, cost: { stone: 90, iron_plate: 18 }, fuel: 3600, fuelItem: 'electrode', fuelCap: 2,
+                elec: true, use: 160, recipes: 'blast', out: true, choose: true, mul: 30,
+                d: '내화 벽돌 9개로 만드는 3×3 멀티블럭. 흑연 전극과 전력 160kW로 용광로보다 30배 빠르게 녹이고, 석탄 없이 철 주괴(또는 분쇄 철) 2개로 강철을 만들어요. 정보창에서 레시피를 골라요. 전극 하나로 1시간 탑니다. 어느 쪽으로든 넣을 수 있고 화살표 쪽으로 내보내요.' },
   efurnace:   { n: '전기로', cat: 'prod', cost: { iron_plate: 10, copper_wire: 10 }, elec: true, use: 15, recipes: 'smelt', out: true, mul: 1.6,
                 d: '연료 없이 용광로보다 빠르게 녹입니다. 전력 15kW.' },
   alloy:      { n: '합금로', cat: 'prod', cost: { iron_plate: 20, circuit: 10, glass: 10 }, elec: true, use: 30, recipes: 'alloy', out: true,
