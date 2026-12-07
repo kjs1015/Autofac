@@ -254,6 +254,28 @@ function kinStubs(ctx, color) {
 }
 
 // ── 건물 그리기: ctx는 타일 왼쪽 위 기준 ─────────────────
+// 벽돌 벽: 월드 좌표(wx, wy) 기준으로 줄눈을 맞춰 옆 칸과 이어지게 그린다
+const BRICK_COLS = ['#9a4430', '#8c3b2a', '#a34d35', '#83372a', '#95412e', '#a8513a'];
+function brickWall(ctx, x, y, w, h, wx, wy) {
+  ctx.fillStyle = '#3a2420'; ctx.fillRect(x, y, w, h);   // 줄눈
+  const BH = 10, BW = 20;
+  const r0 = Math.floor((wy + y) / BH), r1 = Math.ceil((wy + y + h) / BH);
+  for (let r = r0; r < r1; r++) {
+    const top = Math.max(y, r * BH - wy), bot = Math.min(y + h, (r + 1) * BH - wy);
+    const off = (r & 1) ? BW / 2 : 0;
+    const c0 = Math.floor((wx + x - off) / BW), c1 = Math.ceil((wx + x + w - off) / BW);
+    for (let c = c0; c < c1; c++) {
+      const left = Math.max(x, c * BW + off - wx + 0.8), right = Math.min(x + w, (c + 1) * BW + off - wx - 0.8);
+      const t = Math.max(top, r * BH - wy + 0.8), bb = Math.min(bot, (r + 1) * BH - wy - 0.8);
+      if (right <= left || bb <= t) continue;
+      ctx.fillStyle = BRICK_COLS[Math.floor(hash(c * 7 + 3, r * 13 + 5) * BRICK_COLS.length) % BRICK_COLS.length];
+      ctx.fillRect(left, t, right - left, bb - t);
+      ctx.fillStyle = 'rgba(255,220,190,0.16)'; ctx.fillRect(left, t, right - left, 1.4);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(left, bb - 1.4, right - left, 1.4);
+    }
+  }
+}
+
 // 컨베이어는 수천 칸이라 칸마다 잘라 그리면 느리다. 방향 4 × 움직임 12장을 미리 그려 두고 찍는다.
 const BELT_PH = 12, BELT_SC = 3, BELT_PX = 40 * BELT_SC, BELT_SHEETS = {};
 function drawBeltRaw(ctx, type, dir, off) {
@@ -563,26 +585,35 @@ function drawBuilding(ctx, b, icon) {
       break;
     }
     case 'firebrick': {
-      ctx.fillStyle = '#8a3f2c'; ctx.fillRect(1, 1, 38, 38);
-      ctx.strokeStyle = '#d9c4a8'; ctx.lineWidth = 1.4;
-      for (let r = 0; r < 4; r++) {
-        const yy = 1 + r * 9.5; ctx.beginPath(); ctx.moveTo(1, yy); ctx.lineTo(39, yy); ctx.stroke();
-        const off = r % 2 ? 10 : 0;
-        for (let xx = off; xx < 40; xx += 20) { ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 9.5); ctx.stroke(); }
-      }
-      ctx.strokeStyle = '#4a2117'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, 38, 38);
+      // 옆에 벽돌이 붙어 있으면 그쪽 테두리 없이 한 벽처럼 이어 그린다
+      const nb = [0, 1, 2, 3].map(d => !icon && !!brickAt(b.x + DIRS[d][0], b.y + DIRS[d][1]));
+      const L = nb[2] ? 0 : 2, T = nb[3] ? 0 : 2, R = nb[0] ? 40 : 38, B = nb[1] ? 40 : 38;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)'; if (!nb[1]) ctx.fillRect(L + 2, B, R - L - 2, 3);
+      brickWall(ctx, L, T, R - L, B - T, b.x * 40, b.y * 40);
+      ctx.fillStyle = '#2a1712';
+      if (!nb[3]) ctx.fillRect(L, T, R - L, 2);
+      if (!nb[1]) ctx.fillRect(L, B - 2, R - L, 2);
+      if (!nb[2]) ctx.fillRect(L, T, 2, B - T);
+      if (!nb[0]) ctx.fillRect(R - 2, T, 2, B - T);
+      // 바깥 모서리 쇠 덧판
+      ctx.fillStyle = '#5d646a';
+      const corner = (cx, cy, sx, sy) => { ctx.fillRect(cx, cy, 8 * sx, 3 * sy); ctx.fillRect(cx, cy, 3 * sx, 8 * sy); };
+      if (!nb[2] && !nb[3]) corner(L, T, 1, 1);
+      if (!nb[0] && !nb[3]) corner(R, T, -1, 1);
+      if (!nb[2] && !nb[1]) corner(L, B, 1, -1);
+      if (!nb[0] && !nb[1]) corner(R, B, -1, -1);
       break;
     }
     case 'blastfurnace': {
       const S = TS * 3, hot = icon || b.burn > 0;
       ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 6, 10, S - 8, S - 8, 8); ctx.fill();
-      ctx.fillStyle = '#8a3f2c'; rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.fill();
-      ctx.strokeStyle = 'rgba(217,196,168,0.55)'; ctx.lineWidth = 1.4;
-      for (let r = 0; r < 11; r++) {
-        const yy = 4 + r * 10.4; ctx.beginPath(); ctx.moveTo(4, yy); ctx.lineTo(S - 4, yy); ctx.stroke();
-        for (let xx = 4 + (r % 2 ? 11 : 0); xx < S - 4; xx += 22) { ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 10.4); ctx.stroke(); }
-      }
-      ctx.strokeStyle = '#4a2117'; ctx.lineWidth = 3; rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.stroke();
+      ctx.save(); rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.clip();
+      brickWall(ctx, 4, 4, S - 8, S - 8, (b.x || 0) * 40, (b.y || 0) * 40);
+      const sg = ctx.createLinearGradient(0, 4, 0, S * 0.45); sg.addColorStop(0, 'rgba(20,12,10,0.45)'); sg.addColorStop(1, 'rgba(20,12,10,0)');
+      ctx.fillStyle = sg; ctx.fillRect(4, 4, S - 8, S * 0.45);   // 위쪽 그을음
+      ctx.restore();
+      ctx.strokeStyle = '#2a1712'; ctx.lineWidth = 3; rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.stroke();
+      ctx.fillStyle = '#5d646a'; ctx.fillRect(4, S * 0.62, S - 8, 5); ctx.fillStyle = '#7d858b'; ctx.fillRect(4, S * 0.62, S - 8, 1.5);   // 쇠 띠
       // 굴뚝
       ctx.fillStyle = '#5c5a52'; ctx.fillRect(S - 34, 8, 18, 26); ctx.fillStyle = '#3a3833'; ctx.fillRect(S - 36, 6, 22, 6);
       if (hot && !icon) {
