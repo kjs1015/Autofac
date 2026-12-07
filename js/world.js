@@ -271,6 +271,7 @@ function canPlaceBig(t, x, y) {
   const s = bsize(t), [ox, oy] = origin(t, x, y);
   if (!G.unlocked.has(t)) return '아직 잠겨 있어요';
   if (BUILD[t].hidden) return '지금은 지을 수 없는 건물이에요';
+  if (BUILD[t].formed) return '내화 벽돌 9개를 3×3으로 쌓으면 만들어져요';
   let ore = 0;
   for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
     const cx = ox + dx, cy = oy + dy;
@@ -419,7 +420,48 @@ function build(t, x, y, dir) {
   G.dirty = true;
   stat('built');
   undoNote({ op: 'build', x, y });
+  if (t === 'firebrick') tryFormBlast(x, y, dir);
   return null;
+}
+
+// ── 멀티블럭: 내화 벽돌 3×3 → 대형 용광로 ──────────────────
+function brickAt(x, y) { const b = at(x, y); return b && b.t === 'firebrick' ? b : null; }
+function tryFormBlast(x, y, dir) {
+  for (let oy = y - 2; oy <= y; oy++) for (let ox = x - 2; ox <= x; ox++) {
+    let ok = true;
+    for (let dy = 0; dy < 3 && ok; dy++) for (let dx = 0; dx < 3; dx++) if (!brickAt(ox + dx, oy + dy)) { ok = false; break; }
+    if (!ok) continue;
+    let cb = 0;
+    for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+      const b = at(ox + dx, oy + dy); if (b.cb) cb++;
+      G.grid[idx(ox + dx, oy + dy)] = null; G.list.splice(G.list.indexOf(b), 1);
+    }
+    const f = makeB('blastfurnace', ox, oy, dir == null ? 0 : dir);
+    for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) G.grid[idx(ox + dx, oy + dy)] = f;
+    G.list.push(f); G.dirty = true;
+    if (cb) for (const k in BUILD.cable.cost) refund(k, BUILD.cable.cost[k] * cb);   // 벽돌 아래 전선은 돌려받음
+    undoNote({ op: 'form', x: ox, y: oy });
+    stat('formed');
+    if (typeof toast === 'function') toast('멀티블럭 완성! 내화 벽돌 9개가 대형 용광로가 됐어요', 'good');
+    return f;
+  }
+  return null;
+}
+// 되돌리기: 대형 용광로를 다시 벽돌 9개로
+function unformBlast(x, y) {
+  const f = at(x, y);
+  if (!f || f.t !== 'blastfurnace' || f.x !== x || f.y !== y) return false;
+  for (const k in f.inv) refund(k, f.inv[k]);
+  f.out.forEach(it => refund(it, 1));
+  if (f.fuel) refund('coal', f.fuel);
+  if (f.cur) for (const k in f.cur.in) refund(k, f.cur.in[k]);
+  G.list.splice(G.list.indexOf(f), 1);
+  for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+    const b = makeB('firebrick', x + dx, y + dy, f.dir);
+    G.grid[idx(x + dx, y + dy)] = b; G.list.push(b);
+  }
+  G.dirty = true;
+  return true;
 }
 
 function removeFloor(x, y) {
@@ -869,6 +911,9 @@ function acceptsItem(b, item) {
   if (def.store) return b.out.length < def.store ? 'store' : false;
   if (b.t === 'telepad') return b.mode === 'send' && b.out.length < 40 ? 'store' : false;
   if (def.fuel && item === (def.fuelItem || 'coal')) {
+    // 연료가 레시피 재료이기도 하면(대형 용광로의 석탄) 연료가 8 넘게 차 있을 때 재료 칸부터 채운다
+    const asIn = def.recipes && recipeList(b).find(r => r.in[item]);
+    if (asIn && b.fuel >= Math.min(8, def.fuelCap || 8) && (b.inv[item] || 0) < Math.max(asIn.in[item] * 2, 4)) return 'inv';
     if (b.fuel < (def.fuelCap || 8)) return 'fuel';
     if (!def.recipes) return false;
   }
@@ -1016,7 +1061,7 @@ function machineTick(b, dt, speed) {
     b.cur = { in: r.in, out: r.out, t: r.t };
     b.p = 0;
   }
-  if (b.t === 'furnace') {
+  if (b.t === 'furnace' || b.t === 'blastfurnace') {
     shareFuel(b, dt);
     if (b.burn <= 0 && b.fuel > 0) { b.fuel--; flowC(def.fuelItem || 'coal'); b.burn += def.fuel * fuelMul(); }
     speed = b.burn > 0 ? 1 : 0;
@@ -1188,7 +1233,7 @@ function tick(dt) {
       case 'excavator': excavatorTick(b, dt); break;
       case 'turbine': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); if (b.st === 'work' && waterRatio(b) <= 0) b.st = 'nopower'; break; }
       case 'crusher': case 'press': machineTick(b, dt, kinSpeed(b)); break;
-      case 'furnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, 1); break;
+      case 'furnace': case 'blastfurnace': if (!b.cur) shareFuel(b, dt); machineTick(b, dt, 1); break;
       case 'efurnace': case 'assembler': case 'alloy': machineTick(b, dt, elecRatio(b)); break;
       case 'steam': { const n = kinNet(b); burnerTick(b, dt, !!(n && n.load > 0)); break; }
       case 'coalgen': { const n = elecNet(b); burnerTick(b, dt, !!(n && n.use > 0)); break; }

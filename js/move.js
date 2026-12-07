@@ -196,7 +196,10 @@ function copyBuildings(list, dx, dy, r) {
     stat('built');
   }
   G.dirty = true;
-  return { err: null, made };
+  for (const n of made) if (n.t === 'firebrick' && G.list.includes(n)) tryFormBlast(n.x, n.y, n.dir);   // 복사한 벽돌도 3×3이면 합쳐짐
+  const out = [];
+  for (const n of made) { const o = G.list.includes(n) ? n : at(n.x, n.y); if (o && !out.includes(o)) out.push(o); }
+  return { err: null, made: out };
 }
 function costText(c) {
   const ks = Object.keys(c).sort((a, b) => c[b] - c[a]);

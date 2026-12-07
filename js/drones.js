@@ -17,7 +17,7 @@ const DRONE = {
   buffer: 40,       // 보내기·연료 기지가 모아 두는 양
   recvBuffer: 80,
 };
-const BURNERS = new Set(['furnace', 'steam', 'coalgen', 'turbine']);
+const BURNERS = new Set(['furnace', 'blastfurnace', 'steam', 'coalgen', 'turbine']);
 const tileDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function droneCount(b) { return 1 + resLevel('drone'); }
@@ -125,7 +125,7 @@ function dronePortTick(b, dt) {
 function findFuelJob(b) {
   let best = null, bd = 1e9;
   for (const o of G.list) {
-    if (!BURNERS.has(o.t) || o.fuel >= (o.t === 'turbine' ? 16 : 4)) continue;
+    if (!BURNERS.has(o.t) || o.fuel >= (o.t === 'turbine' || o.t === 'blastfurnace' ? 16 : 4)) continue;
     if (o._claimed && G.time - o._claimed < 6) continue;
     const dist = tileDist(o, b);
     if (dist > fuelRange(b) || dist >= bd) continue;

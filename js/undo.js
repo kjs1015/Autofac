@@ -57,6 +57,8 @@ function undoLast() {
     } else if (op.op === 'shaftOn') {
       const b = at(op.x, op.y);
       if (b && b.sh != null) { b.sh = null; for (const k in BUILD.shaft.cost) refund(k, BUILD.shaft.cost[k]); }
+    } else if (op.op === 'form') {
+      if (!unformBlast(op.x, op.y)) failed++;
     } else if (op.op === 'beltOnShaft') {
       const b = at(op.x, op.y);
       if (b && SHAFT_HOST.has(b.t)) {

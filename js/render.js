@@ -543,6 +543,51 @@ function drawBuilding(ctx, b, icon) {
       if (!icon) { statusLight(ctx, b.st); progressBar(ctx, b.p, '#ff9a3c'); }
       break;
     }
+    case 'firebrick': {
+      ctx.fillStyle = '#8a3f2c'; ctx.fillRect(1, 1, 38, 38);
+      ctx.strokeStyle = '#d9c4a8'; ctx.lineWidth = 1.4;
+      for (let r = 0; r < 4; r++) {
+        const yy = 1 + r * 9.5; ctx.beginPath(); ctx.moveTo(1, yy); ctx.lineTo(39, yy); ctx.stroke();
+        const off = r % 2 ? 10 : 0;
+        for (let xx = off; xx < 40; xx += 20) { ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 9.5); ctx.stroke(); }
+      }
+      ctx.strokeStyle = '#4a2117'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, 38, 38);
+      break;
+    }
+    case 'blastfurnace': {
+      const S = TS * 3, hot = icon || b.burn > 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 6, 10, S - 8, S - 8, 8); ctx.fill();
+      ctx.fillStyle = '#8a3f2c'; rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.fill();
+      ctx.strokeStyle = 'rgba(217,196,168,0.55)'; ctx.lineWidth = 1.4;
+      for (let r = 0; r < 11; r++) {
+        const yy = 4 + r * 10.4; ctx.beginPath(); ctx.moveTo(4, yy); ctx.lineTo(S - 4, yy); ctx.stroke();
+        for (let xx = 4 + (r % 2 ? 11 : 0); xx < S - 4; xx += 22) { ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 10.4); ctx.stroke(); }
+      }
+      ctx.strokeStyle = '#4a2117'; ctx.lineWidth = 3; rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.stroke();
+      // 굴뚝
+      ctx.fillStyle = '#5c5a52'; ctx.fillRect(S - 34, 8, 18, 26); ctx.fillStyle = '#3a3833'; ctx.fillRect(S - 36, 6, 22, 6);
+      if (hot && !icon) {
+        for (let k = 0; k < 3; k++) {
+          const ph = (G.time * 0.6 + k / 3) % 1;
+          ctx.fillStyle = `rgba(190,190,190,${0.45 * (1 - ph)})`;
+          ctx.beginPath(); ctx.arc(S - 25 + Math.sin(ph * 6 + k) * 4, 4 - ph * 22, 4 + ph * 7, 0, 7); ctx.fill();
+        }
+      }
+      // 아궁이
+      ctx.fillStyle = '#2b2724'; rr(ctx, 30, 48, 60, 44, 12); ctx.fill();
+      if (hot) {
+        const g = ctx.createRadialGradient(60, 74, 4, 60, 72, 34); g.addColorStop(0, '#ffe08a'); g.addColorStop(0.5, '#ff9a3c'); g.addColorStop(1, 'rgba(255,90,40,0.2)');
+        ctx.fillStyle = g; rr(ctx, 34, 52, 52, 36, 10); ctx.fill();
+        ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(60, 74, 7 + Math.sin(t * 7) * 1.5, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = '#5c5a52'; ctx.fillRect(26, 44, 68, 6);
+      if (!icon) {
+        ctx.save(); ctx.scale(3, 3); outArrow(ctx, b.dir); ctx.restore();
+        ctx.save(); ctx.translate(4, 4); ctx.scale(1.6, 1.6); statusLight(ctx, b.st); ctx.restore();
+        ctx.save(); ctx.translate(0, S - 40); ctx.scale(3, 1); progressBar(ctx, b.p, '#ff9a3c'); ctx.restore();
+      }
+      break;
+    }
     case 'efurnace': {
       casing(ctx, '#4b5560', '#232a30');
       ctx.strokeStyle = b.st === 'work' || icon ? '#ff8b4a' : '#7b5a48'; ctx.lineWidth = 2;
@@ -1293,7 +1338,7 @@ function lightOf(b) {
   if (!r) return 0;
   if (b.t === 'hub' || b.t === 'station' || b.t === 'droneport' || b.t === 'launchpad') return r;
   if (b.t === 'lamp') return b.st === 'work' ? r : 0;
-  if (b.t === 'furnace' || b.t === 'steam' || b.t === 'coalgen' || b.t === 'fusion' || b.t === 'turbine') return b.burn > 0 ? r : 0;
+  if (b.t === 'furnace' || b.t === 'blastfurnace' || b.t === 'steam' || b.t === 'coalgen' || b.t === 'fusion' || b.t === 'turbine') return b.burn > 0 ? r : 0;
   if (b.t === 'telepad') return r;
   return b.st === 'work' ? r : 0;
 }

@@ -184,6 +184,21 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
         && (() => { const d0 = stockDeltaPerMin('stone'); build('chest', X + 20, Y + 1, 0); demolish(X + 20, Y + 1); build('chest', X + 20, Y + 1, 0); return Math.abs(stockDeltaPerMin('stone') - d0) < 1e-9; })(),
       splitterSide: at(X + 15, Y + 4).item == null && at(X + 17, Y + 3).out.filter(v => v === 'steel_beam').length === 3,
       manifoldFlush: at(X + 13, Y + 12).out.includes('gear') || at(X + 12, Y + 12).item === 'gear',
+      blast: (() => { const bx = X - 3, by = Y + 19;
+        for (let dy = 0; dy < 5; dy++) for (let dx = 0; dx < 5; dx++) { const i = idx(bx + dx, by + dy); G.terrain[i] = 0; G.ore[i] = 0; if (G.grid[i] && G.grid[i].t !== 'hub') demolish(bx + dx, by + dy); }
+        G.stock.stone = 1e4; G.stock.iron_plate = 1e4;
+        const notDirect = !!build('blastfurnace', bx + 1, by + 1, 0);
+        beginUndo(); for (let k = 0; k < 8; k++) build('firebrick', bx + k % 3, by + Math.floor(k / 3), 0); endUndo();
+        beginUndo(); build('firebrick', bx + 2, by + 2, 0); endUndo();
+        const f = at(bx, by); const formed = !!f && f.t === 'blastfurnace' && G.list.filter(o => o.t === 'firebrick').length === 0;
+        undoLast(); const unformed = G.list.filter(o => o.t === 'firebrick').length === 8 && !at(bx + 2, by + 2) && !G.list.some(o => o.t === 'blastfurnace');
+        for (let k = 0; k < 8; k++) demolish(bx + k % 3, by + Math.floor(k / 3));
+        for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) build('firebrick', bx + dx, by + dy, 0);
+        const g = at(bx + 1, by + 1); build('chest', bx + 3, by + 1, 0);
+        g.fuel = 10; g.rec = 'blast_steel'; for (let k = 0; k < 4; k++) insert(g, 'iron_ingot', 2); insert(g, 'coal', 2); insert(g, 'coal', 2);
+        for (let i = 0; i < 200; i++) tick(0.05);
+        const c = at(bx + 3, by + 1); const steel = (c.out || []).includes('steel') || (g.out || []).includes('steel');
+        return { notDirect, formed, unformed, steel }; })(),
     };
   });
   check('버그: 출력이 엉뚱한 라인으로 튀지 않음', bugs.noJump);
@@ -198,6 +213,9 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('방향 바꾸기 도구와 되돌리기', bugs.dirOk);
   check('같은 기계 20대 줄도 끝까지 넘어가 출력', bugs.longPass);
   check('숨긴 크레딧 건물·개조는 새로 못 함', bugs.creditOk);
+  check('대형 용광로는 바로 못 짓고 벽돌 3×3으로 합쳐짐', bugs.blast.notDirect && bugs.blast.formed, JSON.stringify(bugs.blast));
+  check('대형 용광로 되돌리면 벽돌 9개로', bugs.blast.unformed);
+  check('대형 용광로가 철괴+석탄으로 강철 생산', bugs.blast.steel, JSON.stringify(bugs.blast));
 
   // 4) 저장
   const save = await page.evaluate(async () => {

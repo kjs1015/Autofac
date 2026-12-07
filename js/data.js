@@ -65,6 +65,11 @@ const SMELT = [
 ];
 const RECIPES = {
   smelt: SMELT,
+  // 대형 용광로: 제련 + 강철 (전기 없이 석탄으로)
+  blast: [   // 강철 레시피가 먼저(석탄이 있으면 강철, 없으면 일반 제련)
+    { id: 'blast_steel', in: { iron_ingot: 2, coal: 1 }, out: { steel: 1 }, t: 4 },
+    { id: 'blast_steel_dust', in: { crushed_iron: 2, coal: 1 }, out: { steel: 1 }, t: 3 },
+  ].concat(SMELT),
   crusher: [
     { id: 'crushed_iron',   in: { iron_ore: 1 },   out: { crushed_iron: 2 },   t: 2.5 },
     { id: 'crushed_copper', in: { copper_ore: 1 }, out: { crushed_copper: 2 }, t: 2.5 },
@@ -178,6 +183,10 @@ const BUILD = {
                 d: '주괴를 판으로, 강철을 빔으로 누릅니다. 회전력 4.' },
   assembler:  { n: '조립기', cat: 'prod', cost: { iron_plate: 15, copper_plate: 10 }, elec: true, use: 20, recipes: 'asm', out: true, choose: true,
                 d: '고른 레시피대로 부품을 조립합니다. 전력 20kW.' },
+  firebrick:  { n: '내화 벽돌', cat: 'prod', cost: { stone: 10, iron_plate: 2 },
+                d: '멀티블럭 재료. 3×3으로 9개를 쌓으면 대형 용광로로 합쳐져요. 마지막에 놓은 벽돌의 방향이 출구가 됩니다.' },
+  blastfurnace: { n: '대형 용광로', cat: 'prod', formed: true, size: 3, cost: { stone: 90, iron_plate: 18 }, fuel: 30, fuelCap: 24, recipes: 'blast', out: true, mul: 6,
+                d: '내화 벽돌 9개로 만드는 3×3 멀티블럭. 용광로보다 6배 빠르게 녹이고, 전기 없이 철 주괴(또는 철 가루)와 석탄으로 강철도 만들어요. 석탄 하나로 30초 탑니다. 어느 쪽으로든 넣을 수 있고 화살표 쪽으로 내보내요.' },
   efurnace:   { n: '전기로', cat: 'prod', cost: { iron_plate: 10, copper_wire: 10 }, elec: true, use: 15, recipes: 'smelt', out: true, mul: 1.6,
                 d: '연료 없이 용광로보다 빠르게 녹입니다. 전력 15kW.' },
   alloy:      { n: '합금로', cat: 'prod', cost: { iron_plate: 20, circuit: 10, glass: 10 }, elec: true, use: 30, recipes: 'alloy', out: true,
@@ -297,7 +306,7 @@ const RES_TIER = [
 ];
 const RESEARCH = [
   { id: 'mine',    n: '채굴 기술',   d: '드릴·전기 드릴·레이저 드릴·굴착기 속도', per: 0.25, levels: 3, types: ['drill', 'edrill', 'laser', 'excavator'] },
-  { id: 'smelt',   n: '제련 기술',   d: '용광로·전기로·합금로 속도', per: 0.25, levels: 3, types: ['furnace', 'efurnace', 'alloy'] },
+  { id: 'smelt',   n: '제련 기술',   d: '용광로·전기로·합금로 속도', per: 0.25, levels: 3, types: ['furnace', 'efurnace', 'alloy', 'blastfurnace'] },
   { id: 'process', n: '가공 기술',   d: '분쇄기·압착기·혼합기·결정 공명기 속도', per: 0.25, levels: 3, types: ['crusher', 'press', 'mixer', 'resonator'] },
   { id: 'craft',   n: '조립 기술',   d: '조립기·양자 조립기·셀 충전기·정제소 속도', per: 0.25, levels: 3, types: ['assembler', 'qasm', 'charger', 'refinery'] },
   { id: 'belt',    n: '물류 기술',   d: '모든 컨베이어 속도', per: 0.25, levels: 2, types: [] },
@@ -327,7 +336,7 @@ const GOALS = [
     unlock: ['efurnace', 'steam', 'coalgen', 'fastbelt', 'filter', 'pump', 'pipe'],
     d: '발전기로 회전력을 전기로 바꾸고, 조립기로 톱니와 구리선을 만드세요.' },
   { id: 'precision', t: '정밀 부품', need: { circuit: 160, glass: 120 }, rate: { circuit: 20, glass: 15 },
-    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport', 'accu'],
+    unlock: ['alloy', 'edrill', 'mixer', 'floor_concrete', 'droneport', 'accu', 'firebrick', 'blastfurnace'],
     d: '회로를 조립하고, 분쇄기로 돌을 모래로 만들어 유리를 녹이세요.' },
   { id: 'steel', t: '강철 시대', need: { steel: 240, steel_beam: 120 }, rate: { steel: 30, steel_beam: 15 }, unlock: ['rail', 'station', 'excavator', 'ultrabelt', 'bigchest', 'monument'],
     d: '합금로에서 철 주괴와 석탄으로 강철을 만들고, 압착기로 강철 빔을 만드세요.' },
