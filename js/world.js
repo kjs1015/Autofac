@@ -210,6 +210,7 @@ function makeB(t, x, y, dir) {
   if (t === 'droneport') { b.mode = 'send'; b.tgt = null; b.drones = []; }
   if (t === 'telepad') { b.mode = 'send'; b.tgt = null; }
   if (t === 'qasm') b.rec = RECIPES.asm[0].id;
+  if (t === 'blastfurnace') b.rec = RECIPES.blast[0].id;
   return b;
 }
 

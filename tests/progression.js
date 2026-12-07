@@ -198,7 +198,9 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
         g.fuel = 10; g.rec = 'blast_steel'; for (let k = 0; k < 4; k++) insert(g, 'iron_ingot', 2); insert(g, 'coal', 2); insert(g, 'coal', 2);
         for (let i = 0; i < 200; i++) tick(0.05);
         const c = at(bx + 3, by + 1); const steel = (c.out || []).includes('steel') || (g.out || []).includes('steel');
-        return { notDirect, formed, unformed, steel }; })(),
+        const r0 = RECIPES.blast.find(r => r.in.iron_ore); g.rec = r0.id; g.inv = {};
+        const choose = BUILD.blastfurnace.choose && !acceptsItem(g, 'iron_ingot') && acceptsItem(g, 'iron_ore') === 'inv';
+        return { notDirect, formed, unformed, steel, choose }; })(),
     };
   });
   check('버그: 출력이 엉뚱한 라인으로 튀지 않음', bugs.noJump);
@@ -216,6 +218,7 @@ const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
   check('대형 용광로는 바로 못 짓고 벽돌 3×3으로 합쳐짐', bugs.blast.notDirect && bugs.blast.formed, JSON.stringify(bugs.blast));
   check('대형 용광로 되돌리면 벽돌 9개로', bugs.blast.unformed);
   check('대형 용광로가 철괴+석탄으로 강철 생산', bugs.blast.steel, JSON.stringify(bugs.blast));
+  check('대형 용광로 레시피 선택', bugs.blast.choose, JSON.stringify(bugs.blast));
 
   // 4) 저장
   const save = await page.evaluate(async () => {

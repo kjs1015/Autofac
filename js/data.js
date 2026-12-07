@@ -66,7 +66,7 @@ const SMELT = [
 const RECIPES = {
   smelt: SMELT,
   // 대형 용광로: 제련 + 강철 (전기 없이 석탄으로)
-  blast: [   // 강철 레시피가 먼저(석탄이 있으면 강철, 없으면 일반 제련)
+  blast: [   // 정보창에서 하나를 골라 만든다 (처음엔 강철)
     { id: 'blast_steel', in: { iron_ingot: 2, coal: 1 }, out: { steel: 1 }, t: 4 },
     { id: 'blast_steel_dust', in: { crushed_iron: 2, coal: 1 }, out: { steel: 1 }, t: 3 },
   ].concat(SMELT),
@@ -185,8 +185,8 @@ const BUILD = {
                 d: '고른 레시피대로 부품을 조립합니다. 전력 20kW.' },
   firebrick:  { n: '내화 벽돌', cat: 'prod', cost: { stone: 10, iron_plate: 2 },
                 d: '멀티블럭 재료. 3×3으로 9개를 쌓으면 대형 용광로로 합쳐져요. 마지막에 놓은 벽돌의 방향이 출구가 됩니다.' },
-  blastfurnace: { n: '대형 용광로', cat: 'prod', formed: true, size: 3, cost: { stone: 90, iron_plate: 18 }, fuel: 30, fuelCap: 24, recipes: 'blast', out: true, mul: 6,
-                d: '내화 벽돌 9개로 만드는 3×3 멀티블럭. 용광로보다 6배 빠르게 녹이고, 전기 없이 철 주괴(또는 철 가루)와 석탄으로 강철도 만들어요. 석탄 하나로 30초 탑니다. 어느 쪽으로든 넣을 수 있고 화살표 쪽으로 내보내요.' },
+  blastfurnace: { n: '대형 용광로', cat: 'prod', formed: true, size: 3, cost: { stone: 90, iron_plate: 18 }, fuel: 30, fuelCap: 24, recipes: 'blast', out: true, choose: true, mul: 6,
+                d: '내화 벽돌 9개로 만드는 3×3 멀티블럭. 용광로보다 6배 빠르게 녹이고, 전기 없이 철 주괴(또는 분쇄 철)와 석탄으로 강철도 만들어요. 정보창에서 레시피를 골라요. 석탄 하나로 30초 탑니다. 어느 쪽으로든 넣을 수 있고 화살표 쪽으로 내보내요.' },
   efurnace:   { n: '전기로', cat: 'prod', cost: { iron_plate: 10, copper_wire: 10 }, elec: true, use: 15, recipes: 'smelt', out: true, mul: 1.6,
                 d: '연료 없이 용광로보다 빠르게 녹입니다. 전력 15kW.' },
   alloy:      { n: '합금로', cat: 'prod', cost: { iron_plate: 20, circuit: 10, glass: 10 }, elec: true, use: 30, recipes: 'alloy', out: true,
