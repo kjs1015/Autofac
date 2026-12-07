@@ -605,32 +605,82 @@ function drawBuilding(ctx, b, icon) {
       break;
     }
     case 'blastfurnace': {
-      const S = TS * 3, hot = icon || b.burn > 0;
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(ctx, 6, 10, S - 8, S - 8, 8); ctx.fill();
-      ctx.save(); rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.clip();
-      brickWall(ctx, 4, 4, S - 8, S - 8, (b.x || 0) * 40, (b.y || 0) * 40);
-      const sg = ctx.createLinearGradient(0, 4, 0, S * 0.45); sg.addColorStop(0, 'rgba(20,12,10,0.45)'); sg.addColorStop(1, 'rgba(20,12,10,0)');
-      ctx.fillStyle = sg; ctx.fillRect(4, 4, S - 8, S * 0.45);   // 위쪽 그을음
+      // 아크로 느낌: 쇠 외장 + 가운데 내화 도가니(쇳물) + 위에서 내려오는 전극 3개와 전기 아크
+      const S = TS * 3, hot = icon || b.burn > 0, cx = 60, cy = 62;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(ctx, 6, 10, S - 8, S - 8, 10); ctx.fill();
+      const cg = ctx.createLinearGradient(0, 4, 0, S - 4); cg.addColorStop(0, '#59626a'); cg.addColorStop(1, '#2d3338');
+      ctx.fillStyle = cg; rr(ctx, 4, 4, S - 8, S - 8, 10); ctx.fill();
+      ctx.strokeStyle = '#171b1e'; ctx.lineWidth = 3; ctx.stroke();
+      // 판 이음새와 리벳
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(4, 40); ctx.lineTo(S - 4, 40); ctx.moveTo(4, 84); ctx.lineTo(S - 4, 84); ctx.stroke();
+      ctx.fillStyle = '#8d979e';
+      for (const [rx, ry] of [[11, 11], [109, 11], [11, 109], [109, 109], [11, 46], [109, 46], [11, 78], [109, 78]]) { ctx.beginPath(); ctx.arc(rx, ry, 1.8, 0, 7); ctx.fill(); }
+      // 모서리 기둥 (노란 경고 줄)
+      for (const [px, py] of [[6, 6], [96, 6], [6, 96], [96, 96]]) {
+        ctx.fillStyle = '#3a4146'; ctx.fillRect(px, py, 18, 18);
+        ctx.save(); ctx.beginPath(); ctx.rect(px + 2, py + 2, 14, 14); ctx.clip();
+        ctx.fillStyle = '#d9a441'; ctx.fillRect(px, py, 18, 18);
+        ctx.strokeStyle = '#222'; ctx.lineWidth = 3; ctx.beginPath();
+        for (let k = -18; k < 36; k += 7) { ctx.moveTo(px + k, py + 18); ctx.lineTo(px + k + 18, py); }
+        ctx.stroke(); ctx.restore();
+      }
+      // 도가니: 바깥 내화 벽돌 고리
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, 36, 0, 7); ctx.clip();
+      brickWall(ctx, cx - 36, cy - 36, 72, 72, (b.x || 0) * 40, (b.y || 0) * 40);
       ctx.restore();
-      ctx.strokeStyle = '#2a1712'; ctx.lineWidth = 3; rr(ctx, 4, 4, S - 8, S - 8, 8); ctx.stroke();
-      ctx.fillStyle = '#5d646a'; ctx.fillRect(4, S * 0.62, S - 8, 5); ctx.fillStyle = '#7d858b'; ctx.fillRect(4, S * 0.62, S - 8, 1.5);   // 쇠 띠
-      // 굴뚝
-      ctx.fillStyle = '#5c5a52'; ctx.fillRect(S - 34, 8, 18, 26); ctx.fillStyle = '#3a3833'; ctx.fillRect(S - 36, 6, 22, 6);
-      if (hot && !icon) {
-        for (let k = 0; k < 3; k++) {
-          const ph = (G.time * 0.6 + k / 3) % 1;
-          ctx.fillStyle = `rgba(190,190,190,${0.45 * (1 - ph)})`;
-          ctx.beginPath(); ctx.arc(S - 25 + Math.sin(ph * 6 + k) * 4, 4 - ph * 22, 4 + ph * 7, 0, 7); ctx.fill();
-        }
-      }
-      // 아궁이
-      ctx.fillStyle = '#2b2724'; rr(ctx, 30, 48, 60, 44, 12); ctx.fill();
+      ctx.strokeStyle = '#1b1f22'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 36, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#6f787f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 38, 0, 7); ctx.stroke();
+      // 쇳물
+      ctx.fillStyle = '#1e1b1a'; ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.fill();
       if (hot) {
-        const g = ctx.createRadialGradient(60, 74, 4, 60, 72, 34); g.addColorStop(0, '#ffe08a'); g.addColorStop(0.5, '#ff9a3c'); g.addColorStop(1, 'rgba(255,90,40,0.2)');
-        ctx.fillStyle = g; rr(ctx, 34, 52, 52, 36, 10); ctx.fill();
-        ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(60, 74, 7 + Math.sin(t * 7) * 1.5, 0, 7); ctx.fill();
+        const mg = ctx.createRadialGradient(cx, cy, 2, cx, cy, 25);
+        mg.addColorStop(0, '#fff3c0'); mg.addColorStop(0.35, '#ffc14a'); mg.addColorStop(0.8, '#e2571f'); mg.addColorStop(1, '#5a1d10');
+        ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(255,240,190,0.55)';
+        for (let k = 0; k < 5; k++) {   // 끓는 거품
+          const ph = (t * 0.9 + k * 0.37) % 1, a = k * 1.9 + t * 0.3;
+          ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 13, cy + Math.sin(a) * 13, 1.5 + ph * 2.5, 0, 7); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = '#3b3633'; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 7); ctx.fill();
+        ctx.fillStyle = '#4a4440'; ctx.beginPath(); ctx.arc(cx - 6, cy - 5, 9, 0, 7); ctx.fill();
       }
-      ctx.fillStyle = '#5c5a52'; ctx.fillRect(26, 44, 68, 6);
+      // 전극 3개 (삼각형), 쇠 팔이 외장에서 뻗어 나온다
+      const E = [[cx, cy - 13, cx, 8], [cx - 12, cy + 8, 10, cy + 30], [cx + 12, cy + 8, 110, cy + 30]];
+      for (const [ex, ey, ax, ay] of E) {
+        ctx.strokeStyle = '#1b1f22'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#7d878e'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#c27a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();   // 구리 버스바
+      }
+      if (hot) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 3; k++) {   // 전극 사이를 튀는 아크
+          const [x1, y1] = E[k], [x2, y2] = E[(k + 1) % 3];
+          if (!icon && Math.sin(t * 23 + k * 2.1) < -0.3) continue;
+          for (const [w, col] of [[4, 'rgba(120,170,255,0.35)'], [1.6, 'rgba(225,240,255,0.95)']]) {
+            ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1);
+            for (let s2 = 1; s2 < 5; s2++) {
+              const f = s2 / 5, j2 = Math.sin(t * 61 + k * 7 + s2 * 3.3) * 4;
+              ctx.lineTo(x1 + (x2 - x1) * f - (y2 - y1) / 24 * j2, y1 + (y2 - y1) * f + (x2 - x1) / 24 * j2);
+            }
+            ctx.lineTo(x2, y2); ctx.stroke();
+          }
+        }
+        const gl = ctx.createRadialGradient(cx, cy, 0, cx, cy, 30); gl.addColorStop(0, 'rgba(180,210,255,0.35)'); gl.addColorStop(1, 'rgba(180,210,255,0)');
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(cx, cy, 30, 0, 7); ctx.fill();
+        ctx.restore();
+      }
+      for (const [ex, ey] of E) {   // 흑연 전극 머리
+        ctx.fillStyle = '#26292b'; ctx.beginPath(); ctx.arc(ex, ey, 6.5, 0, 7); ctx.fill();
+        ctx.fillStyle = '#4e5458'; ctx.beginPath(); ctx.arc(ex - 1.5, ey - 1.5, 3, 0, 7); ctx.fill();
+        if (hot) { ctx.fillStyle = 'rgba(255,200,120,0.8)'; ctx.beginPath(); ctx.arc(ex, ey, 2, 0, 7); ctx.fill(); }
+      }
+      // 조작판
+      ctx.fillStyle = '#1d2226'; rr(ctx, 30, 96, 26, 16, 3); ctx.fill();
+      ctx.fillStyle = hot ? '#7cc17f' : '#4a5258'; ctx.fillRect(34, 100, 6, 4);
+      ctx.fillStyle = hot && Math.sin(t * 6) > 0 ? '#e9b949' : '#4a5258'; ctx.fillRect(43, 100, 6, 4);
+      ctx.fillStyle = '#6fb3d9'; ctx.fillRect(34, 106, 15 * (icon ? 0.7 : Math.min(1, (b.fuel || 0) / (BUILD.blastfurnace.fuelCap || 24))), 2.5);
       if (!icon) {
         ctx.save(); ctx.scale(3, 3); outArrow(ctx, b.dir); ctx.restore();
         ctx.save(); ctx.translate(4, 4); ctx.scale(1.6, 1.6); statusLight(ctx, b.st); ctx.restore();
