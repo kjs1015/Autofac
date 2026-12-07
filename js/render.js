@@ -254,6 +254,37 @@ function kinStubs(ctx, color) {
 }
 
 // ── 건물 그리기: ctx는 타일 왼쪽 위 기준 ─────────────────
+// 컨베이어는 수천 칸이라 칸마다 잘라 그리면 느리다. 방향 4 × 움직임 12장을 미리 그려 두고 찍는다.
+const BELT_PH = 12, BELT_SC = 3, BELT_PX = 40 * BELT_SC, BELT_SHEETS = {};
+function drawBeltRaw(ctx, type, dir, off) {
+  const fast = type === 'fastbelt', ultra = type === 'ultrabelt';
+  ctx.save(); ctx.translate(20, 20); ctx.rotate(dir * Math.PI / 2);
+  ctx.fillStyle = PAL.belt; ctx.fillRect(-20, -15, 40, 30);
+  ctx.fillStyle = ultra ? '#3f9fb8' : fast ? '#a07a2c' : PAL.beltEdge;
+  ctx.fillRect(-20, -16, 40, 3); ctx.fillRect(-20, 13, 40, 3);
+  ctx.beginPath(); ctx.rect(-20, -13, 40, 26); ctx.clip();
+  ctx.strokeStyle = ultra ? '#2f6a7a' : fast ? '#6d5a35' : PAL.beltMark; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let k = -1; k < 3; k++) {
+    const x = -20 + (k + off) * 13.4;
+    ctx.moveTo(x - 4, -8); ctx.lineTo(x + 2, 0); ctx.lineTo(x - 4, 8);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+function beltSheet(type) {
+  let c = BELT_SHEETS[type];
+  if (c) return c;
+  c = BELT_SHEETS[type] = document.createElement('canvas');
+  c.width = BELT_PX * BELT_PH; c.height = BELT_PX * 4;
+  const g = c.getContext('2d');
+  for (let d = 0; d < 4; d++) for (let p = 0; p < BELT_PH; p++) {
+    g.setTransform(BELT_SC, 0, 0, BELT_SC, p * BELT_PX, d * BELT_PX);
+    drawBeltRaw(g, type, d, p / BELT_PH);
+  }
+  return c;
+}
+
 function drawBuilding(ctx, b, icon) {
   const t = icon ? 0.6 : G.time;
   const kn = icon ? null : kinNet(b);
@@ -371,21 +402,9 @@ function drawBuilding(ctx, b, icon) {
       break;
     }
     case 'belt': case 'fastbelt': case 'ultrabelt': {
-      const fast = b.t === 'fastbelt', ultra = b.t === 'ultrabelt';
-      ctx.save(); ctx.translate(20, 20); ctx.rotate(b.dir * Math.PI / 2);
-      ctx.fillStyle = PAL.belt; ctx.fillRect(-20, -15, 40, 30);
-      ctx.fillStyle = ultra ? '#3f9fb8' : fast ? '#a07a2c' : PAL.beltEdge;
-      ctx.fillRect(-20, -16, 40, 3); ctx.fillRect(-20, 13, 40, 3);
       const off = (t * BUILD[b.t].speed) % 1;
-      ctx.beginPath(); ctx.rect(-20, -13, 40, 26); ctx.clip();
-      ctx.strokeStyle = ultra ? '#2f6a7a' : fast ? '#6d5a35' : PAL.beltMark; ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let k = -1; k < 3; k++) {
-        const x = -20 + (k + off) * 13.4;
-        ctx.moveTo(x - 4, -8); ctx.lineTo(x + 2, 0); ctx.lineTo(x - 4, 8);
-      }
-      ctx.stroke();
-      ctx.restore();
+      if (icon) drawBeltRaw(ctx, b.t, b.dir, off);
+      else ctx.drawImage(beltSheet(b.t), Math.floor(off * BELT_PH) % BELT_PH * BELT_PX, (b.dir & 3) * BELT_PX, BELT_PX, BELT_PX, 0, 0, TS, TS);
       if (b.sh != null) {   // 컨베이어 아래를 지나는 축
         ctx.save(); ctx.translate(20, 20); ctx.rotate(b.sh * Math.PI / 2);
         ctx.fillStyle = 'rgba(30,36,40,0.55)'; ctx.fillRect(-20, -4, 40, 8);
@@ -1222,34 +1241,62 @@ function lodColor(b) {
   const def = BUILD[b.t];
   return LOD_CAT[def.cat] || '#6a7378';
 }
-function drawLOD(ctx, vis, z) {
-  const fills = new Map();
-  const add = (col, x, y, w, h) => { let a = fills.get(col); if (!a) fills.set(col, a = []); a.push(x, y, w, h); };
-  const items = [];
-  for (const b of G.list) {
-    if (!vis(b)) continue;
-    const px = b.x * TS, py = b.y * TS;
-    const line = LOD_LINE[b.t];
-    if (line) {
-      const thin = b.t === 'shaft' || b.t === 'cable' || b.t === 'pipe' || b.t === 'oilpipe' ? 10 : 26;
-      const horiz = b.t === 'crossbelt' || b.t === 'cable' || b.t === 'pipe' || b.t === 'oilpipe' ? null : (b.dir & 1) === 0;
-      if (horiz === null) { add(line, px + 20 - thin / 2, py, thin, TS); add(line, px, py + 20 - thin / 2, TS, thin); }
-      else if (horiz) add(line, px, py + 20 - thin / 2, TS, thin);
-      else add(line, px + 20 - thin / 2, py, thin, TS);
-      if (b.item && z >= 0.35) items.push(b);
-      continue;
-    }
-    const sz = (b.w || 1) * TS;
-    add(lodColor(b), px + 3, py + 3, sz - 6, sz - 6);
-    if (b._bad >= 5) add('#e0574b', px + 4, py + 4, 12, 12);
-    else if (b.st === 'work') add('#7cc17f', px + 4, py + 4, 9, 9);
+// 건물 배치가 바뀔 때만 다시 그리는 지도 크기 그림(칸당 LOD_PX)
+const LOD_PX = 16, LODC = { c: null, stale: true, n: -1, list: null, w: 0 };
+function lodStatic(add, b) {
+  const px = b.x * TS, py = b.y * TS;
+  const line = LOD_LINE[b.t];
+  if (line) {
+    const thin = b.t === 'shaft' || b.t === 'cable' || b.t === 'pipe' || b.t === 'oilpipe' ? 10 : 26;
+    const horiz = b.t === 'crossbelt' || b.t === 'cable' || b.t === 'pipe' || b.t === 'oilpipe' ? null : (b.dir & 1) === 0;
+    if (horiz === null) { add(line, px + 20 - thin / 2, py, thin, TS); add(line, px, py + 20 - thin / 2, TS, thin); }
+    else if (horiz) add(line, px, py + 20 - thin / 2, TS, thin);
+    else add(line, px + 20 - thin / 2, py, thin, TS);
+    return true;
   }
+  const sz = (b.w || 1) * TS;
+  add(lodColor(b), px + 3, py + 3, sz - 6, sz - 6);
+  return false;
+}
+function fillBatches(ctx, fills) {
   for (const [col, a] of fills) {
     ctx.fillStyle = col;
     ctx.beginPath();
     for (let i = 0; i < a.length; i += 4) ctx.rect(a[i], a[i + 1], a[i + 2], a[i + 3]);
     ctx.fill();
   }
+}
+function batcher() {
+  const fills = new Map();
+  return [fills, (col, x, y, w, h) => { let a = fills.get(col); if (!a) fills.set(col, a = []); a.push(x, y, w, h); }];
+}
+function rebuildLODCache() {
+  if (!LODC.c) LODC.c = document.createElement('canvas');
+  const c = LODC.c;
+  if (c.width !== G.W * LOD_PX || c.height !== G.H * LOD_PX) { c.width = G.W * LOD_PX; c.height = G.H * LOD_PX; }
+  const g = c.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  g.setTransform(LOD_PX / TS, 0, 0, LOD_PX / TS, 0, 0);
+  const [fills, add] = batcher();
+  for (const b of G.list) lodStatic(add, b);
+  fillBatches(g, fills);
+  LODC.stale = false; LODC.n = G.list.length; LODC.list = G.list; LODC.w = G.W;
+}
+function drawLOD(ctx, vis, z, x0, y0, x1, y1) {
+  if (LODC.stale || !LODC.c || LODC.n !== G.list.length || LODC.list !== G.list || LODC.w !== G.W) rebuildLODCache();
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  if (x1 > x0 && y1 > y0) ctx.drawImage(LODC.c, x0 * LOD_PX, y0 * LOD_PX, (x1 - x0) * LOD_PX, (y1 - y0) * LOD_PX, x0 * TS, y0 * TS, (x1 - x0) * TS, (y1 - y0) * TS);
+  ctx.imageSmoothingEnabled = sm;
+  const [fills, add] = batcher();
+  const items = [];
+  for (const b of G.list) {
+    if (!vis(b)) continue;
+    if (LOD_LINE[b.t]) { if (b.item && z >= 0.35) items.push(b); continue; }
+    const px = b.x * TS, py = b.y * TS;
+    if (b._bad >= 5) add('#e0574b', px + 4, py + 4, 12, 12);
+    else if (b.st === 'work') add('#7cc17f', px + 4, py + 4, 9, 9);
+  }
+  fillBatches(ctx, fills);
   if (items.length) {
     const byCol = new Map();
     for (const b of items) {
@@ -1332,6 +1379,16 @@ function drawMega(ctx) {
 
 // 밤 조명 · 날씨 효과 (화면 좌표)
 let lightCanvas = null;
+// 불빛: 그라데이션을 불빛마다 새로 만들지 않고 미리 그린 동그라미 하나를 늘려 찍는다
+let glowCanvas = null;
+function glowSprite() {
+  if (glowCanvas) return glowCanvas;
+  glowCanvas = document.createElement('canvas'); glowCanvas.width = glowCanvas.height = 128;
+  const g = glowCanvas.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return glowCanvas;
+}
 const LIGHT = { turbine: 3, excavator: 3, fusion: 4, laser: 1.5, resonator: 1.8, charger: 1.4, qasm: 1.5, telepad: 2, refinery: 1.8, launchpad: 2.5, droneport: 1.6, lamp: 5, hub: 4, furnace: 1.8, alloy: 1.8, efurnace: 1.5, coalgen: 1.6, steam: 1.6, station: 1.5 };
 function lightOf(b) {
   const r = LIGHT[b.t];
@@ -1363,9 +1420,7 @@ function drawAtmosphere(ctx, view, cam, vis) {
       if (!r) continue;
       const sz = (b.w || 1) * TS;
       const cx = (b.x * TS + sz / 2) * z + ox, cy = (b.y * TS + sz / 2) * z + oy, rad = r * TS * z;
-      const g = l.createRadialGradient(cx, cy, 0, cx, cy, rad);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      l.fillStyle = g; l.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      l.drawImage(glowSprite(), cx - rad, cy - rad, rad * 2, rad * 2);
     }
     // 에테르 결정 광맥은 밤에 은은하게 빛난다
     const tx0 = Math.max(0, Math.floor(-ox / z / TS)), ty0 = Math.max(0, Math.floor(-oy / z / TS));
@@ -1374,9 +1429,7 @@ function drawAtmosphere(ctx, view, cam, vis) {
     for (let y = ty0; y < ty1; y++) for (let x = tx0; x < tx1; x++) {
       if (G.ore[idx(x, y)] !== CRYSTAL) continue;
       const cx = (x * TS + 20) * z + ox, cy = (y * TS + 20) * z + oy, rad = 0.9 * TS * z;
-      const g = l.createRadialGradient(cx, cy, 0, cx, cy, rad);
-      g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      l.fillStyle = g; l.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      l.globalAlpha = 0.75; l.drawImage(glowSprite(), cx - rad, cy - rad, rad * 2, rad * 2); l.globalAlpha = 1;
     }
     ctx.drawImage(lightCanvas, 0, 0, w, h);
   }
@@ -1468,8 +1521,13 @@ function render(ctx, cam, view, ui) {
   ctx.stroke();
 
   // 지도 테두리
-  ctx.strokeStyle = '#0c1012'; ctx.lineWidth = 6;
-  ctx.strokeRect(-3, -3, G.W * TS + 6, G.H * TS + 6);
+  // 지도 테두리: 화면에 보이는 변만 채워 그린다 (큰 사각형 stroke는 아이패드에서 아주 느림)
+  ctx.fillStyle = '#0c1012';
+  { const MW = G.W * TS, MH = G.H * TS;
+    if (y0 <= 0) ctx.fillRect(-6, -6, MW + 12, 6);
+    if (y1 >= G.H) ctx.fillRect(-6, MH, MW + 12, 6);
+    if (x0 <= 0) ctx.fillRect(-6, sy - 6, 6, sh + 12);
+    if (x1 >= G.W) ctx.fillRect(MW, sy - 6, 6, sh + 12); }
 
   // 바닥
   if (G.floor) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -1478,7 +1536,7 @@ function render(ctx, cam, view, ui) {
   }
   const vis = b => b.x + 3 >= x0 && b.x <= x1 && b.y + 3 >= y0 && b.y <= y1;
   for (const r of ruins()) if (vis(r)) drawRuin(ctx, r);
-  if (z < LOD_Z) drawLOD(ctx, vis, z);
+  if (z < LOD_Z) drawLOD(ctx, vis, z, x0, y0, x1, y1);
   else for (const pass of [0, 1, 2]) {
     for (const b of G.list) {
       if (!vis(b)) continue;
@@ -1716,3 +1774,6 @@ function drawItemIcon(canvas, item, size) {
   c.setTransform(dpr * S / 22, 0, 0, dpr * S / 22, 0, 0);
   drawItem(c, item, 11, 11, 1);
 }
+
+// 배치가 바뀌면(망 다시 계산) 축소 화면 그림도 다시 그린다
+{ const _rbn = rebuildNets; rebuildNets = function () { LODC.stale = true; return _rbn.apply(this, arguments); }; }
